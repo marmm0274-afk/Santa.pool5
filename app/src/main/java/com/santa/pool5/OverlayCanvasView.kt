@@ -20,7 +20,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
     private var anchorReady=false
     private var mainVisible=true
     private var aimingLinesVisible=true
-    private var linesMovable=true
+    private var linesMovable=false
     private var activeSource=-1
     private var selectedSource=-1
     private var qStart:PointF?=null
@@ -39,6 +39,9 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
     fun setSettings(value:OverlaySettings){settings=value;if(settings.mainAnchorX<=0f||settings.mainAnchorY<=0f)anchorReady=false;updateGeometry(width,height);invalidate()}
     fun getMode()=mode
     fun toggleLinesMovable(){aimingLinesVisible=true;linesMovable=!linesMovable;invalidate()}
+    fun areLinesMovable()=linesMovable
+    fun setLinesMovable(value:Boolean){aimingLinesVisible=true;linesMovable=value;invalidate()}
+    fun resetMainAnchor(){mainAnchor.set(frame.centerX(),frame.centerY());settings.mainAnchorX=mainAnchor.x;settings.mainAnchorY=mainAnchor.y;onGeometryChanged?.invoke();invalidate()}
     fun hideAimingLines(){aimingLinesVisible=false;invalidate()}
     fun setMode(value:Mode){mode=value;activeSource=-1;invalidate()}
     fun hideMainInterface(){mainVisible=false;invalidate()}
@@ -86,9 +89,9 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         for(i in 0..2){aimEnds[i].set(xs[i],frame.top);aimEnds[i+3].set(xs[i],frame.bottom)}
         if(!anchorReady){val ax=settings.mainAnchorX;val ay=settings.mainAnchorY;if(ax>0f&&ay>0f){mainAnchor.set(ax.coerceIn(frame.left,frame.right),ay.coerceIn(frame.top,frame.bottom))}else mainAnchor.set(frame.centerX(),frame.centerY());anchorReady=true;settings.mainAnchorX=mainAnchor.x;settings.mainAnchorY=mainAnchor.y}
     }
-    private fun alpha(color:Int)=Color.argb((Color.alpha(color)*settings.opacity).roundToInt().coerceIn(0,255),Color.red(color),Color.green(color),Color.blue(color))
+    private fun alpha(color:Int,highlight:Boolean=false):Int{val opacity=if(highlight)1f else settings.opacity;return Color.argb((Color.alpha(color)*opacity).roundToInt().coerceIn(0,255),Color.red(color),Color.green(color),Color.blue(color))}
     private fun drawLine(c:Canvas,a:PointF,b:PointF,color:Int,width:Float=settings.lineWidthPx){
-        paint.reset();paint.isAntiAlias=true;paint.color=alpha(color);paint.strokeWidth=width;paint.strokeCap=Paint.Cap.ROUND;paint.strokeJoin=Paint.Join.ROUND;paint.style=Paint.Style.STROKE;c.drawLine(a.x,a.y,b.x,b.y,paint)
+        paint.reset();paint.isAntiAlias=true;paint.color=alpha(color,linesMovable);paint.strokeWidth=width*(if(linesMovable)1.35f else 1f);paint.strokeCap=Paint.Cap.ROUND;paint.strokeJoin=Paint.Join.ROUND;paint.style=Paint.Style.STROKE;c.drawLine(a.x,a.y,b.x,b.y,paint)
     }
     private fun drawCircle(c:Canvas,p:PointF,color:Int,r:Float=settings.circleRadiusPx,fill:Boolean=false){
         paint.reset();paint.isAntiAlias=true;paint.color=alpha(color);paint.style=if(fill)Paint.Style.FILL else Paint.Style.STROKE;paint.strokeWidth=settings.circleStrokeWidthPx;c.drawCircle(p.x,p.y,r,paint)
@@ -131,13 +134,11 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
             Mode.MAIN->when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{
                     // Only the center aiming circle is draggable. The six pocket markers stay fixed.
-                    activeSource=if(linesMovable)findSource(p) else -1
-                    if(linesMovable&&activeSource<0&&dist2(p,mainAnchor)<=settings.circleRadiusPx.pow(2)*16f)activeSource=6
+                    activeSource=if(linesMovable&&dist2(p,mainAnchor)<=settings.circleRadiusPx.pow(2)*16f)6 else -1
                     return true
                 }
                 MotionEvent.ACTION_MOVE->{if(activeSource in 0..5)aimEnds[activeSource].set(p.x.coerceIn(frame.left,frame.right),p.y.coerceIn(frame.top,frame.bottom)) else if(activeSource==6)mainAnchor.set(p.x.coerceIn(frame.left,frame.right),p.y.coerceIn(frame.top,frame.bottom))}
                 MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
-                    if(activeSource in 0..5)selectedSource=activeSource
                     if(activeSource==6){settings.mainAnchorX=mainAnchor.x;settings.mainAnchorY=mainAnchor.y;onGeometryChanged?.invoke()}
                     activeSource=-1
                 }
