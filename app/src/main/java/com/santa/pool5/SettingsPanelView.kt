@@ -42,7 +42,10 @@ class SettingsPanelView(context:Context,private val settings:OverlaySettings,pri
         r.addView(chips,LinearLayout.LayoutParams(0,dp(38),1f));r.addView(label(title),LinearLayout.LayoutParams(dp(120),dp(38)));root.addView(r,params())
     }
     private fun build(){
-        root.addView(label("الإعدادات",19f).apply{gravity=Gravity.CENTER;setTextColor(0xFFFFC65C.toInt());setPadding(0,dp(5),0,dp(10))},params())
+        val titleRow=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        titleRow.addView(button("×"){listener.close()},LinearLayout.LayoutParams(dp(42),dp(38)))
+        titleRow.addView(label("إعدادات الخطوط",19f).apply{gravity=Gravity.CENTER;setTextColor(0xFFFFC65C.toInt())},LinearLayout.LayoutParams(0,dp(42),1f))
+        root.addView(titleRow,params())
         section("دقة الخطوط والدوائر")
         addSlider("سُمك الخطوط الثلاثة",settings.lineWidthPx,.5f,16f,.5f,1){settings.lineWidthPx=it}
         addSlider("حجم الدائرة والمسافة بين الخطوط",settings.circleRadiusPx,2f,36f,.5f,1){settings.circleRadiusPx=it}
