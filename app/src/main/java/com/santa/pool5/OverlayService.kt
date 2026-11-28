@@ -34,7 +34,8 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private var settingsSaver:Runnable?=null
     private var nudgeRepeater:Runnable?=null
     private var nudgeStartedAt=0L
-    private var overlayCollapsed=false\n    private var toolbarHidden=false
+    private var overlayCollapsed=false
+    private var toolbarHidden=false
     private var mainVisible=true
     private var modeBeforeSettings=OverlayCanvasView.Mode.MAIN
     private var lastDrawingMode=OverlayCanvasView.Mode.MAIN
