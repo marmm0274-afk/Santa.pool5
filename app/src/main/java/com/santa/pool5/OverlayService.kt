@@ -30,8 +30,8 @@ class OverlayService : Service() {
     private var lineMoveMode = false
     private var tableEditMode = false
 
-    // Four draggable table corners. The six guide destinations follow the
-    // calibrated top/bottom edges until individually adjusted in line mode.
+    // Four corner handles keep the table straight and axis-aligned.
+    // Six pocket points stay fixed on the table edges; only the center moves.
     private val corners = arrayOf(
         floatArrayOf(0f, 0f), floatArrayOf(0f, 0f),
         floatArrayOf(0f, 0f), floatArrayOf(0f, 0f)
@@ -187,8 +187,8 @@ class OverlayService : Service() {
     }
 
     private fun createHandles() {
-        // Handles 0..3 calibrate the table, 4..9 move line endpoints, 10 moves
-        // the common intersection point. Each is a tiny independent touch window.
+        // Handles 0..3 calibrate the table; only handle 10 moves the common
+        // intersection point. Pocket circles are visual-only and fixed.
         repeat(11) { index ->
             val h = HandleView(index).apply {
                 text = if (index < 4) "□" else if (index == 10) "⊙" else "○"
@@ -208,13 +208,28 @@ class OverlayService : Service() {
                         val x = event.rawX.coerceIn(0f, screenW.toFloat())
                         val y = event.rawY.coerceIn(0f, screenH.toFloat())
                         if (index < 4 && tableEditMode) {
-                            corners[index][0] = x
-                            corners[index][1] = y
+                            // Keep the table straight and axis-aligned; never skew or rotate it.
+                            when (index) {
+                                0 -> {
+                                    corners[0][0] = x; corners[3][0] = x
+                                    corners[0][1] = y; corners[1][1] = y
+                                }
+                                1 -> {
+                                    corners[1][0] = x; corners[2][0] = x
+                                    corners[0][1] = y; corners[1][1] = y
+                                }
+                                2 -> {
+                                    corners[1][0] = x; corners[2][0] = x
+                                    corners[2][1] = y; corners[3][1] = y
+                                }
+                                3 -> {
+                                    corners[0][0] = x; corners[3][0] = x
+                                    corners[2][1] = y; corners[3][1] = y
+                                }
+                            }
                             syncLineEnds()
-                        } else if (index in 4..9 && lineMoveMode) {
-                            lineEnds[index - 4][0] = x
-                            lineEnds[index - 4][1] = y
                         } else if (index == 10 && lineMoveMode) {
+                            // Pocket circles remain fixed; move every guide line together.
                             originX = x
                             originY = y
                         }
@@ -250,7 +265,7 @@ class OverlayService : Service() {
         handles.forEachIndexed { i, h ->
             h.visibility = when {
                 i < 4 && tableEditMode -> View.VISIBLE
-                i >= 4 && lineMoveMode -> View.VISIBLE
+                i == 10 && lineMoveMode -> View.VISIBLE
                 else -> View.GONE
             }
         }
@@ -259,7 +274,7 @@ class OverlayService : Service() {
     private fun refresh() {
         status?.text = when {
             tableEditMode -> "اسحب المربعات الصفراء لضبط أركان الطربيزة"
-            lineMoveMode -> "اسحب دوائر أطراف الخطوط أو نقطة التقاطع، واضغط تثبيت عند الانتهاء"
+            lineMoveMode -> "اسحب الدائرة الوسطى لتحريك كل الخطوط معًا؛ دوائر الجيوب ثابتة"
             else -> "الخطوط مثبتة | اضغط تحريك الخطوط للتعديل أو ضبط الطربيزة"
         } + " | سمك: ${lineWidth.toInt()} | الدوائر: ${circleRadius.toInt()}"
         guide?.invalidate()
