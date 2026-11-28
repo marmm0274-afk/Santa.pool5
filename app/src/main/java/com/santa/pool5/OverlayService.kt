@@ -109,7 +109,7 @@ class OverlayService : Service() {
         }
         box.addView(status)
 
-        fun control(parent: LinearLayout, label: String, action: () -> Unit, translucent: Boolean = false) {
+        fun control(parent: LinearLayout, label: String, translucent: Boolean = false, action: () -> Unit) {
             parent.addView(Button(this).apply {
                 text = label
                 textSize = 14f
@@ -139,7 +139,7 @@ class OverlayService : Service() {
             moveHandle()
             refresh()
         }
-        control(box, "إخفاء القائمة", {
+        control(box, "إخفاء القائمة", translucent = true) {
             val p = panel ?: return@control
             try { wm.removeView(p) } catch (_: Exception) {}
             panel = null
@@ -160,7 +160,7 @@ class OverlayService : Service() {
             wm.addView(reopenButton, overlayParams().apply {
                 width = dp(52); height = dp(52); x = dp(8); y = dp(80)
             })
-        }, translucent = true)
+        }
         control(box, "إغلاق") { stopSelf() }
 
         panel = box
