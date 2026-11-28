@@ -12,9 +12,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
-class MainActivity : Activity() {
-    private fun button(text:String,action:()->Unit)=Button(this).apply{text=text;setOnClickListener{action()}}
-    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
+class MainActivity:Activity(){
+    private fun button(label:String,action:()->Unit)=Button(this).apply{this.text=label;setOnClickListener{action()}}
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState)
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(24,24,24,24)}
         root.addView(TextView(this).apply{text="Santa Pool Tools";textSize=25f;gravity=Gravity.CENTER},LinearLayout.LayoutParams(-1,-2))
         root.addView(TextView(this).apply{text="أدوات التصويب والرسم العائمة";textSize=17f;gravity=Gravity.CENTER;setPadding(0,8,0,20)},LinearLayout.LayoutParams(-1,-2))
@@ -26,7 +27,7 @@ class MainActivity : Activity() {
     private fun startOverlay(){
         if(Build.VERSION.SDK_INT>=23&&!Settings.canDrawOverlays(this)){requestOverlayPermission();return}
         val i=Intent(this,OverlayService::class.java)
-        if(Build.VERSION.SDK_INT>=26)startForegroundService(i) else startService(i)
+        if(Build.VERSION.SDK_INT>=26)startForegroundService(i)else startService(i)
     }
     private fun requestOverlayPermission(){if(Build.VERSION.SDK_INT>=23&&!Settings.canDrawOverlays(this))startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))}
 }
