@@ -110,22 +110,36 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         if(profileName.isNotBlank()){paint.reset();paint.isAntiAlias=true;paint.color=alpha(settings.centerLineColor);paint.textSize=12f*density;c.drawText("$profileSlot · $profileName",frame.left,frame.top-8f*density,paint)}
     }
     private fun drawMain(c:Canvas){
-        // Three pocket-to-pocket lanes: left, middle and right. Each lane has
-        // three parallel guides; dragging the single center handle shifts all
-        // nine guides together while the six pocket markers remain fixed.
+        // Three pocket-to-pocket paths, each rendered as three parallel guides.
+        // The middle-pocket pair stays horizontal; only the two diagonal pairs cross.
         val spacing=max(settings.circleRadiusPx*2f,8f*density)
         val shiftX=mainAnchor.x-frame.centerX()
-        val laneCenters=floatArrayOf(
-            frame.left+frame.width()*.22f,
-            frame.centerX(),
-            frame.right-frame.width()*.22f
-        )
-        laneCenters.forEachIndexed{index,baseX->
-            val x=baseX+shiftX
-            drawLine(c,PointF((x-spacing).coerceIn(frame.left,frame.right),frame.top),PointF((x-spacing).coerceIn(frame.left,frame.right),frame.bottom),settings.sideLineColor)
-            drawLine(c,PointF(x.coerceIn(frame.left,frame.right),frame.top),PointF(x.coerceIn(frame.left,frame.right),frame.bottom),settings.centerLineColor)
-            drawLine(c,PointF((x+spacing).coerceIn(frame.left,frame.right),frame.top),PointF((x+spacing).coerceIn(frame.left,frame.right),frame.bottom),settings.sideLineColor)
+        val shiftY=mainAnchor.y-frame.centerY()
+        fun drawLane(from:PointF,to:PointF){
+            val dx=to.x-from.x
+            val dy=to.y-from.y
+            val length=hypot(dx,dy)
+            if(length<1f)return
+            val nx=-dy/length
+            val ny=dx/length
+            val a=PointF(from.x+shiftX,from.y+shiftY)
+            val b=PointF(to.x+shiftX,to.y+shiftY)
+            for(offset in floatArrayOf(-spacing,0f,spacing)){
+                val color=if(offset==0f)settings.centerLineColor else settings.sideLineColor
+                drawLine(c,PointF(a.x+nx*offset,a.y+ny*offset),PointF(b.x+nx*offset,b.y+ny*offset),color)
+            }
         }
+        c.save()
+        c.clipRect(frame)
+        // Left-to-right diagonal: upper-left pocket to lower-right pocket.
+        drawLane(aimEnds[0],aimEnds[5])
+        // Middle lane: middle-left pocket to middle-right pocket (no crossing).
+        drawLane(aimEnds[1],aimEnds[4])
+        // Opposite diagonal: upper-right pocket to lower-left pocket.
+        drawLane(aimEnds[2],aimEnds[3])
+        c.restore()
+        // Keep all six pocket markers visually clear and fixed in place.
+        aimEnds.forEach{drawCircle(c,it,settings.circleColor)}
         drawCircle(c,mainAnchor,settings.centerLineColor,settings.circleRadiusPx+2f)
     }
     private fun drawQ(c:Canvas){qSegments.forEach{drawLine(c,it.start,it.end,settings.centerLineColor);drawCircle(c,it.start,settings.circleColor,settings.circleRadiusPx*.45f,true);drawCircle(c,it.end,settings.circleColor)};val a=qStart;val b=qEnd;if(a!=null&&b!=null)drawLine(c,a,b,settings.centerLineColor)}
