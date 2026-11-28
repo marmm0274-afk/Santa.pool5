@@ -22,15 +22,25 @@ class OverlayService : Service() {
     private var panel: View? = null
     private var reopenButton: Button? = null
     private var guide: GuideView? = null
-    private var dragHandle: TextView? = null
-    private var handleParams: WindowManager.LayoutParams? = null
-    private var originX = 0f
-    private var originY = 0f
-    private var lineWidth = 4f
-    private var circleRadius = 10f
     private var status: TextView? = null
     private var screenW = 0
     private var screenH = 0
+    private var lineWidth = 4f
+    private var circleRadius = 10f
+    private var lineMoveMode = false
+    private var tableEditMode = false
+
+    // Four draggable table corners. The six guide destinations follow the
+    // calibrated top/bottom edges until individually adjusted in line mode.
+    private val corners = arrayOf(
+        floatArrayOf(0f, 0f), floatArrayOf(0f, 0f),
+        floatArrayOf(0f, 0f), floatArrayOf(0f, 0f)
+    )
+    private val lineEnds = Array(6) { floatArrayOf(0f, 0f) }
+    private val handles = mutableListOf<HandleView>()
+    private val handleParams = mutableListOf<WindowManager.LayoutParams>()
+    private var originX = 0f
+    private var originY = 0f
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -51,51 +61,19 @@ class OverlayService : Service() {
 
     private fun showOverlay() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val metrics = resources.displayMetrics
-        screenW = metrics.widthPixels
-        screenH = metrics.heightPixels
-        originX = screenW * 0.5f
-        originY = screenH * 0.52f
+        screenW = resources.displayMetrics.widthPixels
+        screenH = resources.displayMetrics.heightPixels
+        corners[0] = floatArrayOf(screenW * .20f, screenH * .21f)
+        corners[1] = floatArrayOf(screenW * .80f, screenH * .21f)
+        corners[2] = floatArrayOf(screenW * .80f, screenH * .87f)
+        corners[3] = floatArrayOf(screenW * .20f, screenH * .87f)
+        originX = screenW * .5f
+        originY = screenH * .52f
+        syncLineEnds()
 
         guide = GuideView()
         wm.addView(guide, overlayParams(true))
-
-        // The guide itself is not touchable, so the pool game remains usable.
-        // Only this small handle receives touch and can be dragged.
-        dragHandle = TextView(this).apply {
-            text = "⊙"
-            textSize = 34f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setShadowLayer(5f, 0f, 0f, Color.BLACK)
-            setOnTouchListener { view, event ->
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> true
-                    MotionEvent.ACTION_MOVE -> {
-                        val p = handleParams ?: return@setOnTouchListener true
-                        val rawX = event.rawX
-                        val rawY = event.rawY
-                        val bounds = tableBounds()
-                        originX = rawX.coerceIn(bounds[0], bounds[2])
-                        originY = rawY.coerceIn(bounds[1], bounds[3])
-                        p.x = (originX - dp(22)).toInt()
-                        p.y = (originY - dp(22)).toInt()
-                        wm.updateViewLayout(view, p)
-                        guide?.invalidate()
-                        true
-                    }
-                    MotionEvent.ACTION_UP -> true
-                    else -> true
-                }
-            }
-        }
-        handleParams = overlayParams().apply {
-            width = dp(44)
-            height = dp(44)
-            x = (originX - dp(22)).toInt()
-            y = (originY - dp(22)).toInt()
-        }
-        wm.addView(dragHandle, handleParams)
+        createHandles()
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -109,8 +87,8 @@ class OverlayService : Service() {
         }
         box.addView(status)
 
-        fun control(parent: LinearLayout, label: String, translucent: Boolean = false, action: () -> Unit) {
-            parent.addView(Button(this).apply {
+        fun control(label: String, translucent: Boolean = false, action: () -> Unit) {
+            box.addView(Button(this).apply {
                 text = label
                 textSize = 14f
                 minWidth = dp(150)
@@ -118,28 +96,51 @@ class OverlayService : Service() {
                 if (translucent) {
                     setTextColor(Color.WHITE)
                     setBackgroundColor(0x66505050)
-                    alpha = 0.78f
+                    alpha = .78f
                 }
                 setOnClickListener { action() }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
-                bottomMargin = dp(5)
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                bottomMargin = dp(4)
             })
         }
 
-        // كل أزرار التحكم مرتبة عموديًا، زر في كل سطر.
-        control(box, "الخط −") { lineWidth = max(1.5f, lineWidth - 1f); refresh() }
-        control(box, "الخط +") { lineWidth = min(16f, lineWidth + 1f); refresh() }
-        control(box, "الدوائر −") { circleRadius = max(3f, circleRadius - 1.5f); refresh() }
-        control(box, "الدوائر +") { circleRadius = min(28f, circleRadius + 1.5f); refresh() }
-        control(box, "إعادة") {
-            originX = screenW * 0.5f
-            originY = screenH * 0.52f
-            lineWidth = 4f
-            circleRadius = 10f
-            moveHandle()
+        control("ضبط الطربيزة") {
+            tableEditMode = !tableEditMode
+            if (tableEditMode) lineMoveMode = false
+            updateHandleModes()
             refresh()
         }
-        control(box, "إخفاء القائمة", translucent = true) {
+        control("تحريك الخطوط") {
+            lineMoveMode = !lineMoveMode
+            if (lineMoveMode) tableEditMode = false
+            updateHandleModes()
+            refresh()
+        }
+        control("تثبيت الخطوط") {
+            lineMoveMode = false
+            tableEditMode = false
+            updateHandleModes()
+            refresh()
+        }
+        control("الخط −") { lineWidth = max(1.5f, lineWidth - 1f); refresh() }
+        control("الخط +") { lineWidth = min(16f, lineWidth + 1f); refresh() }
+        control("الدوائر −") { circleRadius = max(3f, circleRadius - 1.5f); refresh() }
+        control("الدوائر +") { circleRadius = min(28f, circleRadius + 1.5f); refresh() }
+        control("إعادة ضبط") {
+            corners[0] = floatArrayOf(screenW * .20f, screenH * .21f)
+            corners[1] = floatArrayOf(screenW * .80f, screenH * .21f)
+            corners[2] = floatArrayOf(screenW * .80f, screenH * .87f)
+            corners[3] = floatArrayOf(screenW * .20f, screenH * .87f)
+            originX = screenW * .5f
+            originY = screenH * .52f
+            syncLineEnds()
+            lineMoveMode = false
+            tableEditMode = false
+            updateHandlePositions()
+            updateHandleModes()
+            refresh()
+        }
+        control("إخفاء القائمة", translucent = true) {
             val p = panel ?: return@control
             try { wm.removeView(p) } catch (_: Exception) {}
             panel = null
@@ -148,10 +149,9 @@ class OverlayService : Service() {
                 textSize = 20f
                 setTextColor(Color.WHITE)
                 setBackgroundColor(0x55303030)
-                alpha = 0.65f
+                alpha = .65f
                 setOnClickListener {
-                    val toggle = reopenButton
-                    toggle?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+                    reopenButton?.let { try { wm.removeView(it) } catch (_: Exception) {} }
                     reopenButton = null
                     panel = box
                     wm.addView(box, overlayParams().apply { x = dp(8); y = dp(80) })
@@ -161,39 +161,122 @@ class OverlayService : Service() {
                 width = dp(52); height = dp(52); x = dp(8); y = dp(80)
             })
         }
-        control(box, "إغلاق") { stopSelf() }
+        control("إغلاق") { stopSelf() }
 
         panel = box
         wm.addView(box, overlayParams().apply { x = dp(8); y = dp(80) })
+        updateHandleModes()
         refresh()
     }
 
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun syncLineEnds() {
+        val topY = (corners[0][1] + corners[1][1]) / 2f
+        val bottomY = (corners[2][1] + corners[3][1]) / 2f
+        val leftX = (corners[0][0] + corners[3][0]) / 2f
+        val rightX = (corners[1][0] + corners[2][0]) / 2f
+        val midX = (leftX + rightX) / 2f
+        val pts = arrayOf(
+            floatArrayOf(corners[0][0], topY), floatArrayOf(midX, topY),
+            floatArrayOf(corners[1][0], topY), floatArrayOf(corners[3][0], bottomY),
+            floatArrayOf(midX, bottomY), floatArrayOf(corners[2][0], bottomY)
+        )
+        for (i in pts.indices) {
+            lineEnds[i][0] = pts[i][0]
+            lineEnds[i][1] = pts[i][1]
+        }
+    }
 
-    // Approximate play-surface bounds; all guide geometry is clamped inside it.
-    private fun tableBounds(): FloatArray = floatArrayOf(
-        screenW * 0.20f, screenH * 0.21f,
-        screenW * 0.80f, screenH * 0.87f
-    )
+    private fun createHandles() {
+        // Handles 0..3 calibrate the table, 4..9 move line endpoints, 10 moves
+        // the common intersection point. Each is a tiny independent touch window.
+        repeat(11) { index ->
+            val h = HandleView(index).apply {
+                text = if (index < 4) "□" else if (index == 10) "⊙" else "○"
+                textSize = if (index == 10) 27f else 22f
+                gravity = Gravity.CENTER
+                setTextColor(if (index < 4) 0xFFFFD54F.toInt() else Color.WHITE)
+                setShadowLayer(5f, 0f, 0f, Color.BLACK)
+            }
+            val p = overlayParams().apply { width = dp(42); height = dp(42) }
+            handles.add(h)
+            handleParams.add(p)
+            wm.addView(h, p)
+            h.setOnTouchListener { view, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> true
+                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                        val x = event.rawX.coerceIn(0f, screenW.toFloat())
+                        val y = event.rawY.coerceIn(0f, screenH.toFloat())
+                        if (index < 4 && tableEditMode) {
+                            corners[index][0] = x
+                            corners[index][1] = y
+                            syncLineEnds()
+                        } else if (index in 4..9 && lineMoveMode) {
+                            lineEnds[index - 4][0] = x
+                            lineEnds[index - 4][1] = y
+                        } else if (index == 10 && lineMoveMode) {
+                            originX = x
+                            originY = y
+                        }
+                        updateHandlePositions()
+                        guide?.invalidate()
+                        true
+                    }
+                    else -> true
+                }
+            }
+        }
+        updateHandlePositions()
+    }
 
-    private fun moveHandle() {
-        val p = handleParams ?: return
-        val h = dragHandle ?: return
-        p.x = (originX - dp(22)).toInt()
-        p.y = (originY - dp(22)).toInt()
-        try { wm.updateViewLayout(h, p) } catch (_: Exception) {}
-        guide?.invalidate()
+    private inner class HandleView(val index: Int) : TextView(this@OverlayService)
+
+    private fun updateHandlePositions() {
+        if (handles.isEmpty()) return
+        for (i in handles.indices) {
+            val pt = when (i) {
+                in 0..3 -> corners[i]
+                in 4..9 -> lineEnds[i - 4]
+                else -> floatArrayOf(originX, originY)
+            }
+            val p = handleParams[i]
+            p.x = (pt[0] - dp(21)).toInt()
+            p.y = (pt[1] - dp(21)).toInt()
+            try { wm.updateViewLayout(handles[i], p) } catch (_: Exception) {}
+        }
+    }
+
+    private fun updateHandleModes() {
+        handles.forEachIndexed { i, h ->
+            h.visibility = when {
+                i < 4 && tableEditMode -> View.VISIBLE
+                i >= 4 && lineMoveMode -> View.VISIBLE
+                else -> View.GONE
+            }
+        }
     }
 
     private fun refresh() {
-        status?.text = "اسحب ⊙ لتحريك الخطوط | سمك الخط: ${lineWidth.toInt()} | حجم الدائرة: ${circleRadius.toInt()}"
+        status?.text = when {
+            tableEditMode -> "اسحب المربعات الصفراء لضبط أركان الطربيزة"
+            lineMoveMode -> "اسحب دوائر أطراف الخطوط أو نقطة التقاطع، واضغط تثبيت عند الانتهاء"
+            else -> "الخطوط مثبتة | اضغط تحريك الخطوط للتعديل أو ضبط الطربيزة"
+        } + " | سمك: ${lineWidth.toInt()} | الدوائر: ${circleRadius.toInt()}"
         guide?.invalidate()
     }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     private inner class GuideView : View(this@OverlayService) {
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xCCFFFFFF.toInt()
             strokeCap = Paint.Cap.ROUND
+            style = Paint.Style.STROKE
+        }
+        private val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xAA111111.toInt()
+            strokeWidth = 2f
+            style = Paint.Style.STROKE
         }
         private val pocket = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFD54F.toInt()
@@ -206,20 +289,20 @@ class OverlayService : Service() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val b = tableBounds()
-            val left = b[0]; val top = b[1]; val right = b[2]; val bottom = b[3]
-            val midX = (left + right) / 2f
-            val points = arrayOf(
-                left to top, midX to top, right to top,
-                left to bottom, midX to bottom, right to bottom
-            )
             line.strokeWidth = lineWidth
-            pocket.strokeWidth = max(2f, lineWidth * 0.65f)
-            center.strokeWidth = max(2f, lineWidth * 0.7f)
-
-            points.forEach { (x, y) ->
-                canvas.drawLine(originX, originY, x, y, line)
-                canvas.drawCircle(x, y, circleRadius, pocket)
+            pocket.strokeWidth = max(2f, lineWidth * .65f)
+            center.strokeWidth = max(2f, lineWidth * .7f)
+            val path = android.graphics.Path().apply {
+                moveTo(corners[0][0], corners[0][1])
+                lineTo(corners[1][0], corners[1][1])
+                lineTo(corners[2][0], corners[2][1])
+                lineTo(corners[3][0], corners[3][1])
+                close()
+            }
+            canvas.drawPath(path, frame)
+            for (i in lineEnds.indices) {
+                canvas.drawLine(originX, originY, lineEnds[i][0], lineEnds[i][1], line)
+                canvas.drawCircle(lineEnds[i][0], lineEnds[i][1], circleRadius, pocket)
             }
             canvas.drawCircle(originX, originY, circleRadius + 4f, center)
         }
@@ -228,10 +311,11 @@ class OverlayService : Service() {
     override fun onDestroy() {
         panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         reopenButton?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        dragHandle?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        handles.forEach { try { wm.removeView(it) } catch (_: Exception) {} }
         guide?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        handles.clear()
+        handleParams.clear()
         panel = null
-        dragHandle = null
         guide = null
         super.onDestroy()
     }
