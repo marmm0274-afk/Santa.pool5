@@ -82,11 +82,11 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         paint.reset();paint.isAntiAlias=true;paint.color=alpha(color);paint.style=if(fill)Paint.Style.FILL else Paint.Style.STROKE;paint.strokeWidth=settings.circleStrokeWidthPx;c.drawCircle(p.x,p.y,r,paint)
     }
     override fun onDraw(c:Canvas){
-        super.onDraw(c);if(width<=0||height<=0)return
+        super.onDraw(c);if(width<=0||height<=0||!mainVisible)return
         paint.reset();paint.isAntiAlias=true;paint.color=alpha(settings.borderColor);paint.style=Paint.Style.STROKE;paint.strokeWidth=settings.frameStrokeWidthPx
         c.drawRoundRect(frame,2f*density,2f*density,paint)
         aimEnds.forEach{drawCircle(c,it,settings.circleColor)}
-        if(mainVisible)when(mode){
+        when(mode){
             Mode.MAIN->drawMain(c)
             Mode.FREE_Q->{drawMain(c);drawQ(c)}
             Mode.BANK->drawBank(c)
