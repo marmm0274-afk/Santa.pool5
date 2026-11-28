@@ -95,7 +95,16 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private fun startNudge(dx:Float,dy:Float){stopNudge();nudgeStartedAt=System.currentTimeMillis();val r=object:Runnable{override fun run(){canvas?.nudgeActivePoint(dp(dx).toFloat(),dp(dy).toFloat());handler.postDelayed(this,if(System.currentTimeMillis()-nudgeStartedAt<350)220 else 70)}};nudgeRepeater=r;handler.post(r)}
     private fun stopNudge(){nudgeRepeater?.let{handler.removeCallbacks(it)};nudgeRepeater=null}
     private fun toggleNudgePad(){nudgePad?.visibility=if(nudgePad?.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
-    private fun toggleToolbarVisibility(){toolbarHidden=!toolbarHidden;toolbar?.visibility=if(toolbarHidden)View.GONE else View.VISIBLE}
+    private fun toggleToolbarVisibility(){
+        toolbarHidden=!toolbarHidden
+        if(toolbarHidden){
+            toolbar?.visibility=View.GONE
+            if(collapsedButton==null){val b=button("○");collapsedButton=b;val p=params(dp(38f),dp(38f),if(settings.toolbarRight)Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.LEFT or Gravity.CENTER_VERTICAL);p.x=dp(5f);wm.addView(b,p);b.setOnClickListener{toggleToolbarVisibility()}}
+        }else{
+            collapsedButton?.let{remove(it)};collapsedButton=null
+            toolbar?.visibility=View.VISIBLE
+        }
+    }
     private fun toggleMode(m:OverlayCanvasView.Mode){if(m!=OverlayCanvasView.Mode.PASS_THROUGH)lastDrawingMode=m;canvas?.setMode(m);val p=canvasParams?:return;if(m==OverlayCanvasView.Mode.PASS_THROUGH)p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags=p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv();try{wm.updateViewLayout(canvas,p)}catch(_:Exception){};refreshButtons()}
     private fun refreshButtons(){val m=canvas?.getMode();val on=0xFFFFB33B.toInt();val off=0xFFFFD18A.toInt();mainButton?.setTextColor(if(m==OverlayCanvasView.Mode.MAIN)on else off);qButton?.setTextColor(if(m==OverlayCanvasView.Mode.FREE_Q)on else off);bankButton?.setTextColor(if(m==OverlayCanvasView.Mode.BANK)on else off)}
     private fun toggleSettings(){if(settingsPanel!=null){close();return};modeBeforeSettings=canvas?.getMode()?:OverlayCanvasView.Mode.MAIN;val panel=SettingsPanelView(this,settings,this);settingsPanel=panel
