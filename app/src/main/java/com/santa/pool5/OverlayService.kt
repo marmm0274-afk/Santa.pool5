@@ -101,7 +101,10 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private fun toggleMode(m:OverlayCanvasView.Mode){if(m!=OverlayCanvasView.Mode.PASS_THROUGH)lastDrawingMode=m;canvas?.setMode(m);val p=canvasParams?:return;if(m==OverlayCanvasView.Mode.PASS_THROUGH)p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags=p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv();try{wm.updateViewLayout(canvas,p)}catch(_:Exception){};refreshButtons()}
     private fun refreshButtons(){val m=canvas?.getMode();val on=0xFFFFB33B.toInt();val off=0xFFFFD18A.toInt();mainButton?.setTextColor(if(m==OverlayCanvasView.Mode.MAIN)on else off);qButton?.setTextColor(if(m==OverlayCanvasView.Mode.FREE_Q)on else off);bankButton?.setTextColor(if(m==OverlayCanvasView.Mode.BANK)on else off)}
     private fun toggleSettings(){if(settingsPanel!=null){close();return};modeBeforeSettings=canvas?.getMode()?:OverlayCanvasView.Mode.MAIN;val panel=SettingsPanelView(this,settings,this);settingsPanel=panel
-        val p=params(minOf(dp(330f),(resources.displayMetrics.widthPixels*.88f).roundToInt()),minOf((resources.displayMetrics.heightPixels*.82f).roundToInt(),dp(620f)),Gravity.CENTER,true);wm.addView(panel,p)
+        // Keep the settings window compact so the table and aiming lines remain visible.
+        val p=params(minOf(dp(260f),(resources.displayMetrics.widthPixels*.72f).roundToInt()),minOf((resources.displayMetrics.heightPixels*.62f).roundToInt(),dp(430f)),Gravity.CENTER,true)
+        panel.scaleX=.86f;panel.scaleY=.86f
+        wm.addView(panel,p)
         canvasParams?.let{it.flags=it.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;try{wm.updateViewLayout(canvas,it)}catch(_:Exception){}}
     }
     private fun remove(v:View){try{wm.removeView(v)}catch(_:Exception){}}
