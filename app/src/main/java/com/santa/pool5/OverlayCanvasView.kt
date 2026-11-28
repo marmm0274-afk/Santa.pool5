@@ -67,12 +67,10 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
     fun nudgeActivePoint(dx:Float,dy:Float):Boolean{
         when(mode){
             Mode.MAIN->{
-                if(selectedSource in 0..5){
-                    val point=aimEnds[selectedSource];point.offset(dx,dy)
-                    point.x=point.x.coerceIn(frame.left,frame.right);point.y=point.y.coerceIn(frame.top,frame.bottom)
-                }else{
-                    mainAnchor.offset(dx,dy);mainAnchor.x=mainAnchor.x.coerceIn(frame.left,frame.right);mainAnchor.y=mainAnchor.y.coerceIn(frame.top,frame.bottom)
-                }
+                // Pocket anchors are immutable: only the center handle moves.
+                mainAnchor.offset(dx,dy)
+                mainAnchor.x=mainAnchor.x.coerceIn(frame.left,frame.right)
+                mainAnchor.y=mainAnchor.y.coerceIn(frame.top,frame.bottom)
             }
             Mode.FREE_Q->{val s=qSegments.lastOrNull()?:return false;s.end.offset(dx,dy)}
             Mode.BANK->{val p=bankAim?:return false;p.offset(dx,dy);rebuildBankPath(bankStart,p)}
@@ -128,9 +126,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
             val b=PointF(to.x+shiftX,to.y+shiftY)
             for(offset in floatArrayOf(-spacing,0f,spacing)){
                 val color=if(offset==0f)settings.centerLineColor else settings.sideLineColor
-                // All three guides begin at the exact pocket anchor. Their
-                // separation is introduced only along the far end of the path.
-                val start=PointF(from.x,from.y)
+                val start=PointF(a.x+nx*offset,a.y+ny*offset)
                 val end=PointF(b.x+nx*offset,b.y+ny*offset)
                 drawLine(c,start,end,color)
             }
@@ -146,7 +142,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         c.restore()
         // Keep all six pocket markers visually clear and fixed in place.
         aimEnds.forEach{drawCircle(c,it,settings.circleColor)}
-        drawCircle(c,mainAnchor,settings.centerLineColor,settings.circleRadiusPx+2f)
+        drawCircle(c,mainAnchor,settings.centerLineColor,settings.circleRadiusPx*1.65f)
     }
     private fun drawQ(c:Canvas){qSegments.forEach{drawLine(c,it.start,it.end,settings.centerLineColor);drawCircle(c,it.start,settings.circleColor,settings.circleRadiusPx*.45f,true);drawCircle(c,it.end,settings.circleColor)};val a=qStart;val b=qEnd;if(a!=null&&b!=null)drawLine(c,a,b,settings.centerLineColor)}
     private fun drawBank(c:Canvas){
@@ -162,7 +158,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
                 MotionEvent.ACTION_DOWN->{
                     // Start a drag only when the user touches the center handle.
                     // All other touches pass through to the game and toolbar.
-                    activeSource=if(linesMovable&&dist2(p,mainAnchor)<=settings.circleRadiusPx.pow(2)*25f)6 else -1
+                    activeSource=if(linesMovable&&dist2(p,mainAnchor)<=((settings.circleRadiusPx*2.1f).pow(2)))6 else -1
                     if(activeSource!=6)return false
                     parent?.requestDisallowInterceptTouchEvent(true)
                     return true
@@ -196,7 +192,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
             else->return false
         };invalidate();return true
     }
-    private fun findSource(p:PointF):Int{var best=-1;var d=Float.MAX_VALUE;for(i in aimEnds.indices){val v=dist2(p,aimEnds[i]);if(v<d&&v<settings.circleRadiusPx.pow(2)*16){d=v;best=i}};return best}
+    private fun findSource(p:PointF):Int = -1
     private fun dist2(a:PointF,b:PointF)=(a.x-b.x).pow(2)+(a.y-b.y).pow(2)
     private fun clearBankInternal(){bankPath.clear();bankBounces.clear();bankExtraSegments.clear();bankStart=null;bankAim=null}
     private fun rebuildBankPath(start:PointF?,aim:PointF?){
