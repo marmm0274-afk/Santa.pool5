@@ -74,6 +74,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
         extraButton=addTool(bar,"✥"){if(canvas?.getMode()==OverlayCanvasView.Mode.BANK)canvas?.startBankExtraLine()else canvas?.startExtraLine()}
         undoButton=addTool(bar,"↶"){if(canvas?.getMode()==OverlayCanvasView.Mode.BANK)canvas?.undoLastBankLine()else canvas?.undoLastQLine()}
         addTool(bar,"⌫"){canvas?.clearDrawings()}
+        addTool(bar,"□"){hideMain()}
         addTool(bar,"↕"){toggleNudgePad()}
         addTool(bar,"◎"){if(canvas?.getMode()==OverlayCanvasView.Mode.PASS_THROUGH)toggleMode(lastDrawingMode)else toggleMode(OverlayCanvasView.Mode.PASS_THROUGH)}
         addTool(bar,"⚙"){toggleSettings()}
