@@ -6,13 +6,17 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import kotlin.math.max
 import kotlin.math.min
@@ -22,33 +26,28 @@ class OverlayService : Service() {
     private var panel: View? = null
     private var reopenButton: Button? = null
     private var guide: GuideView? = null
-    private var status: TextView? = null
     private var screenW = 0
     private var screenH = 0
     private var lineWidth = 4f
     private var circleRadius = 10f
+    private var buttonSize = 114
     private var lineMoveMode = false
     private var tableEditMode = false
-
-    // Four corner handles keep the table straight and axis-aligned.
-    // Six pocket points stay fixed on the table edges; only the center moves.
-    private val corners = arrayOf(
-        floatArrayOf(0f, 0f), floatArrayOf(0f, 0f),
-        floatArrayOf(0f, 0f), floatArrayOf(0f, 0f)
-    )
-    private val lineEnds = Array(6) { floatArrayOf(0f, 0f) }
+    private var rightButtons = true
+    private var lineColors = intArrayOf(0xFF00E5FF.toInt(), 0xFFFF00D4.toInt(), 0xFF4285F4.toInt(), 0xFF00E600.toInt())
+    private val corners = arrayOf(floatArrayOf(0f,0f),floatArrayOf(0f,0f),floatArrayOf(0f,0f),floatArrayOf(0f,0f))
+    private val lineEnds = Array(6) { floatArrayOf(0f,0f) }
     private val handles = mutableListOf<HandleView>()
     private val handleParams = mutableListOf<WindowManager.LayoutParams>()
     private var originX = 0f
     private var originY = 0f
 
     override fun onBind(intent: Intent?): IBinder? = null
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (panel == null) showOverlay()
         return START_STICKY
     }
-
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun overlayParams(full: Boolean = false) = WindowManager.LayoutParams(
         if (full) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
         if (full) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
@@ -59,183 +58,218 @@ class OverlayService : Service() {
         PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.START }
 
+    private fun bg(color: Int, stroke: Int = 0xFFFF861F.toInt(), radius: Int = 12): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), stroke) }
+
     private fun showOverlay() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         screenW = resources.displayMetrics.widthPixels
         screenH = resources.displayMetrics.heightPixels
-        corners[0] = floatArrayOf(screenW * .20f, screenH * .21f)
-        corners[1] = floatArrayOf(screenW * .80f, screenH * .21f)
-        corners[2] = floatArrayOf(screenW * .80f, screenH * .87f)
-        corners[3] = floatArrayOf(screenW * .20f, screenH * .87f)
-        originX = screenW * .5f
-        originY = screenH * .52f
-        syncLineEnds()
-
+        resetTable()
         guide = GuideView()
         wm.addView(guide, overlayParams(true))
         createHandles()
 
-        val box = LinearLayout(this).apply {
+        val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(8, 6, 8, 6)
-            setBackgroundColor(0xE620242A.toInt())
+            background = bg(0xE9161209.toInt(), 0xFFFF861F.toInt(), 18)
+            setPadding(dp(8), dp(7), dp(8), dp(8))
         }
-        status = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            setPadding(4, 2, 4, 6)
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
+        val close = TextView(this).apply {
+            text = "×"; textSize = 25f; gravity = Gravity.CENTER
+            setTextColor(0xFFFFB33B.toInt()); background = bg(0xFF21180D.toInt())
         }
-        box.addView(status)
+        header.addView(close, LinearLayout.LayoutParams(dp(42), dp(42)))
+        close.setOnClickListener { stopSelf() }
+        val title = TextView(this).apply {
+            text = "إعدادات الخطوط"; textSize = 20f; gravity = Gravity.CENTER
+            setTextColor(0xFFFFC65C.toInt())
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, dp(44), 1f))
+        outer.addView(header)
 
-        fun control(label: String, translucent: Boolean = false, action: () -> Unit) {
-            box.addView(Button(this).apply {
-                text = label
-                textSize = 14f
-                minWidth = dp(150)
-                setPadding(8, 5, 8, 5)
-                if (translucent) {
-                    setTextColor(Color.WHITE)
-                    setBackgroundColor(0x66505050)
-                    alpha = .78f
-                }
-                setOnClickListener { action() }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
-                bottomMargin = dp(4)
-            })
+        val scroll = ScrollView(this).apply { isFillViewport = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(content)
+        outer.addView(scroll, LinearLayout.LayoutParams( dp(360), 0, 1f))
+
+        section(content, "التحميل")
+        hint(content, "بروفايل الأبعاد والألوان والأحجام وبقية الإعدادات")
+        for (i in 1..5) {
+            val row = rowBase()
+            val action = orangeButton("تحميل")
+            row.addView(action, LinearLayout.LayoutParams(dp(76), dp(42)))
+            val label = label("بروفايل $i", 16f)
+            row.addView(label, LinearLayout.LayoutParams(0, dp(42), 1f))
+            content.addView(row, rowParams())
+            action.setOnClickListener { refreshGuide() }
         }
 
-        control("ضبط الطربيزة") {
-            tableEditMode = !tableEditMode
-            if (tableEditMode) lineMoveMode = false
-            updateHandleModes()
-            refresh()
+        section(content, "الخطوط والدوائر")
+        settingRow(content, "الخطوط الثلاثة") { value ->
+            lineWidth = value.toFloat()
+            refreshGuide()
         }
-        control("تحريك الخطوط") {
-            lineMoveMode = !lineMoveMode
-            if (lineMoveMode) tableEditMode = false
-            updateHandleModes()
-            refresh()
+        settingRow(content, "حجم الدوائر") { value ->
+            circleRadius = value.toFloat()
+            refreshGuide()
         }
-        control("تثبيت الخطوط") {
-            lineMoveMode = false
-            tableEditMode = false
-            updateHandleModes()
-            refresh()
-        }
-        control("الخط −") { lineWidth = max(1.5f, lineWidth - 1f); refresh() }
-        control("الخط +") { lineWidth = min(16f, lineWidth + 1f); refresh() }
-        control("الدوائر −") { circleRadius = max(3f, circleRadius - 1.5f); refresh() }
-        control("الدوائر +") { circleRadius = min(28f, circleRadius + 1.5f); refresh() }
-        control("إعادة ضبط") {
-            corners[0] = floatArrayOf(screenW * .20f, screenH * .21f)
-            corners[1] = floatArrayOf(screenW * .80f, screenH * .21f)
-            corners[2] = floatArrayOf(screenW * .80f, screenH * .87f)
-            corners[3] = floatArrayOf(screenW * .20f, screenH * .87f)
-            originX = screenW * .5f
-            originY = screenH * .52f
-            syncLineEnds()
-            lineMoveMode = false
-            tableEditMode = false
-            updateHandlePositions()
-            updateHandleModes()
-            refresh()
-        }
-        control("إخفاء القائمة", translucent = true) {
-            val p = panel ?: return@control
-            try { wm.removeView(p) } catch (_: Exception) {}
-            panel = null
-            reopenButton = Button(this).apply {
-                text = "☰"
-                textSize = 20f
-                setTextColor(Color.WHITE)
-                setBackgroundColor(0x55303030)
-                alpha = .65f
-                setOnClickListener {
-                    reopenButton?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-                    reopenButton = null
-                    panel = box
-                    wm.addView(box, overlayParams().apply { x = dp(8); y = dp(80) })
-                }
-            }
-            wm.addView(reopenButton, overlayParams().apply {
-                width = dp(52); height = dp(52); x = dp(8); y = dp(80)
-            })
-        }
-        control("إغلاق") { stopSelf() }
+        colorRow(content, "الخطآن الخارجيان", 0)
+        colorRow(content, "الخط الأوسط", 1)
+        colorRow(content, "حدود المستطيل", 2)
+        colorRow(content, "الدوائر", 3)
 
-        panel = box
-        wm.addView(box, overlayParams().apply { x = dp(8); y = dp(80) })
+        section(content, "السلوك والمظهر")
+        val checkRow = rowBase()
+        val check = CheckBox(this).apply {
+            text = "الأزرار في يمين الشاشة"; textSize = 15f
+            setTextColor(0xFFEADFC8.toInt()); buttonTintList = android.content.res.ColorStateList.valueOf(0xFFFF861F.toInt())
+            isChecked = rightButtons
+        }
+        check.setOnCheckedChangeListener { _, checked -> rightButtons = checked }
+        checkRow.addView(check)
+        content.addView(checkRow, rowParams())
+
+        val sizeBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = bg(0xB91A170D.toInt(), 0xFF513316.toInt())
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+        }
+        val sizeHead = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val plus = outlineButton("+")
+        val minus = outlineButton("−")
+        val number = label(buttonSize.toString(), 16f)
+        sizeHead.addView(plus, LinearLayout.LayoutParams(dp(42), dp(42)))
+        sizeHead.addView(number, LinearLayout.LayoutParams(0, dp(42), 1f))
+        sizeHead.addView(minus, LinearLayout.LayoutParams(dp(42), dp(42)))
+        sizeBox.addView(sizeHead)
+        val seek = SeekBar(this).apply { max = 200; progress = buttonSize - 20; progressTintList = android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt()); thumbTintList = android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt()) }
+        sizeBox.addView(seek)
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, user: Boolean) { buttonSize = p + 20; number.text = buttonSize.toString() }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        plus.setOnClickListener { seek.progress = min(200, seek.progress + 1) }
+        minus.setOnClickListener { seek.progress = max(0, seek.progress - 1) }
+        content.addView(sizeBox, rowParams())
+
+        val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; }
+        val reset = orangeButton("إعادة الضبط")
+        val clear = outlineButton("مسح الرسومات")
+        footer.addView(reset, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(5) })
+        footer.addView(clear, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(5) })
+        outer.addView(footer)
+        reset.setOnClickListener { lineWidth = 4f; circleRadius = 10f; buttonSize = 114; resetTable(); refreshGuide(); showOverlayRefreshStatus() }
+        clear.setOnClickListener { resetTable(); refreshGuide() }
+
+        panel = outer
+        val params = overlayParams().apply {
+            width = min(dp(390), (screenW * .78f).toInt())
+            height = (screenH * .86f).toInt()
+            gravity = Gravity.CENTER
+        }
+        wm.addView(outer, params)
         updateHandleModes()
-        refresh()
+    }
+
+    private fun showOverlayRefreshStatus() { /* menu values are recreated on next open */ }
+    private fun resetTable() {
+        corners[0] = floatArrayOf(screenW*.20f,screenH*.21f)
+        corners[1] = floatArrayOf(screenW*.80f,screenH*.21f)
+        corners[2] = floatArrayOf(screenW*.80f,screenH*.87f)
+        corners[3] = floatArrayOf(screenW*.20f,screenH*.87f)
+        originX = screenW*.5f; originY = screenH*.52f
+        syncLineEnds()
+    }
+    private fun rowBase() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        background = bg(0xA91B180D.toInt(), 0xFF4B3217.toInt(), 10)
+        setPadding(dp(6), dp(4), dp(6), dp(4))
+    }
+    private fun rowParams() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) }
+    private fun label(textValue: String, size: Float) = TextView(this).apply {
+        text = textValue; textSize = size; gravity = Gravity.CENTER
+        setTextColor(0xFFE8DDC8.toInt())
+    }
+    private fun orangeButton(textValue: String) = TextView(this).apply {
+        text = textValue; textSize = 15f; gravity = Gravity.CENTER
+        setTextColor(Color.BLACK); background = bg(0xFFFF861F.toInt(), 0xFFFFA13B.toInt(), 10)
+    }
+    private fun outlineButton(textValue: String) = TextView(this).apply {
+        text = textValue; textSize = 17f; gravity = Gravity.CENTER
+        setTextColor(0xFFFFB33B.toInt()); background = bg(0xFF17130D.toInt(), 0xFFFF861F.toInt(), 10)
+    }
+    private fun section(parent: LinearLayout, textValue: String) {
+        parent.addView(TextView(this).apply {
+            text = textValue; textSize = 16f; gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            setTextColor(0xFFFF861F.toInt()); setPadding(dp(5), dp(9), dp(5), dp(5))
+        }, rowParams())
+    }
+    private fun hint(parent: LinearLayout, textValue: String) {
+        parent.addView(TextView(this).apply {
+            text = textValue; textSize = 13f; gravity = Gravity.RIGHT
+            setTextColor(0xFFB99B6B.toInt()); setPadding(dp(5), dp(3), dp(5), dp(7))
+        })
+    }
+    private fun settingRow(parent: LinearLayout, titleText: String, changed: (Int) -> Unit) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = bg(0xA91B180D.toInt(),0xFF4B3217.toInt()); setPadding(dp(8),dp(5),dp(8),dp(4)) }
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val plus = outlineButton("+"); val minus = outlineButton("−"); val value = label(if (titleText.contains("الخطوط")) lineWidth.toInt().toString() else circleRadius.toInt().toString(),15f)
+        head.addView(plus, LinearLayout.LayoutParams(dp(40),dp(40)))
+        head.addView(value, LinearLayout.LayoutParams(0,dp(40),1f))
+        head.addView(minus, LinearLayout.LayoutParams(dp(40),dp(40)))
+        head.addView(label(titleText,15f), LinearLayout.LayoutParams(dp(125),dp(40)))
+        box.addView(head)
+        val seek = SeekBar(this).apply { max = 30; progress = if (titleText.contains("الخطوط")) lineWidth.toInt() else circleRadius.toInt(); progressTintList = android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt()); thumbTintList = android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt()) }
+        box.addView(seek)
+        seek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, user: Boolean) { val v=max(1,p); value.text=v.toString(); changed(v) }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        plus.setOnClickListener { seek.progress=min(30,seek.progress+1) }; minus.setOnClickListener { seek.progress=max(1,seek.progress-1) }
+        parent.addView(box,rowParams())
+    }
+    private fun colorRow(parent: LinearLayout, titleText: String, index: Int) {
+        val row = rowBase()
+        val colors = intArrayOf(0xFFFF2525.toInt(),0xFFFF861F.toInt(),0xFFFFF5E5.toInt(),0xFF00E5FF.toInt(),0xFFFF00D4.toInt(),0xFF4285F4.toInt(),0xFF00E600.toInt(),0xFF000000.toInt())
+        val picker = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        colors.forEach { color ->
+            val chip = TextView(this).apply { background = bg(color,0xFFFF861F.toInt(),7); text = ""; }
+            picker.addView(chip, LinearLayout.LayoutParams(dp(24),dp(30)).apply { marginEnd = dp(3) })
+            chip.setOnClickListener { lineColors[index] = color; refreshGuide() }
+        }
+        row.addView(picker, LinearLayout.LayoutParams(0,dp(42),1f))
+        row.addView(label(titleText,15f), LinearLayout.LayoutParams(dp(135),dp(42)))
+        parent.addView(row,rowParams())
     }
 
     private fun syncLineEnds() {
-        val topY = (corners[0][1] + corners[1][1]) / 2f
-        val bottomY = (corners[2][1] + corners[3][1]) / 2f
-        val leftX = (corners[0][0] + corners[3][0]) / 2f
-        val rightX = (corners[1][0] + corners[2][0]) / 2f
-        val midX = (leftX + rightX) / 2f
-        val pts = arrayOf(
-            floatArrayOf(corners[0][0], topY), floatArrayOf(midX, topY),
-            floatArrayOf(corners[1][0], topY), floatArrayOf(corners[3][0], bottomY),
-            floatArrayOf(midX, bottomY), floatArrayOf(corners[2][0], bottomY)
-        )
-        for (i in pts.indices) {
-            lineEnds[i][0] = pts[i][0]
-            lineEnds[i][1] = pts[i][1]
-        }
+        val topY=(corners[0][1]+corners[1][1])/2f; val bottomY=(corners[2][1]+corners[3][1])/2f
+        val leftX=(corners[0][0]+corners[3][0])/2f; val rightX=(corners[1][0]+corners[2][0])/2f; val midX=(leftX+rightX)/2f
+        val pts=arrayOf(floatArrayOf(corners[0][0],topY),floatArrayOf(midX,topY),floatArrayOf(corners[1][0],topY),floatArrayOf(corners[3][0],bottomY),floatArrayOf(midX,bottomY),floatArrayOf(corners[2][0],bottomY))
+        for(i in pts.indices){ lineEnds[i][0]=pts[i][0]; lineEnds[i][1]=pts[i][1] }
     }
-
     private fun createHandles() {
-        // Handles 0..3 calibrate the table; only handle 10 moves the common
-        // intersection point. Pocket circles are visual-only and fixed.
         repeat(11) { index ->
-            val h = HandleView(index).apply {
-                text = if (index < 4) "□" else if (index == 10) "⊙" else "○"
-                textSize = if (index == 10) 27f else 22f
-                gravity = Gravity.CENTER
-                setTextColor(if (index < 4) 0xFFFFD54F.toInt() else Color.WHITE)
-                setShadowLayer(5f, 0f, 0f, Color.BLACK)
-            }
-            val p = overlayParams().apply { width = dp(42); height = dp(42) }
-            handles.add(h)
-            handleParams.add(p)
-            wm.addView(h, p)
-            h.setOnTouchListener { view, event ->
-                when (event.action) {
+            val h=HandleView(index).apply { text=if(index<4) "□" else if(index==10) "⊙" else "○"; textSize=if(index==10)27f else 22f; gravity=Gravity.CENTER; setTextColor(if(index<4)0xFFFFD54F.toInt() else Color.WHITE); setShadowLayer(5f,0f,0f,Color.BLACK) }
+            val p=overlayParams().apply { width=dp(42); height=dp(42) }
+            handles.add(h); handleParams.add(p); wm.addView(h,p)
+            h.setOnTouchListener { _,event ->
+                when(event.action){
                     MotionEvent.ACTION_DOWN -> true
-                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
-                        val x = event.rawX.coerceIn(0f, screenW.toFloat())
-                        val y = event.rawY.coerceIn(0f, screenH.toFloat())
-                        if (index < 4 && tableEditMode) {
-                            // Keep the table straight and axis-aligned; never skew or rotate it.
-                            when (index) {
-                                0 -> {
-                                    corners[0][0] = x; corners[3][0] = x
-                                    corners[0][1] = y; corners[1][1] = y
-                                }
-                                1 -> {
-                                    corners[1][0] = x; corners[2][0] = x
-                                    corners[0][1] = y; corners[1][1] = y
-                                }
-                                2 -> {
-                                    corners[1][0] = x; corners[2][0] = x
-                                    corners[2][1] = y; corners[3][1] = y
-                                }
-                                3 -> {
-                                    corners[0][0] = x; corners[3][0] = x
-                                    corners[2][1] = y; corners[3][1] = y
-                                }
-                            }
-                            syncLineEnds()
-                        } else if (index == 10 && lineMoveMode) {
-                            // Pocket circles remain fixed; move every guide line together.
-                            originX = x
-                            originY = y
-                        }
-                        updateHandlePositions()
-                        guide?.invalidate()
-                        true
+                    MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP -> {
+                        val x=event.rawX.coerceIn(0f,screenW.toFloat()); val y=event.rawY.coerceIn(0f,screenH.toFloat())
+                        if(index<4 && tableEditMode) {
+                            when(index){
+                                0->{corners[0][0]=x;corners[3][0]=x;corners[0][1]=y;corners[1][1]=y}
+                                1->{corners[1][0]=x;corners[2][0]=x;corners[0][1]=y;corners[1][1]=y}
+                                2->{corners[1][0]=x;corners[2][0]=x;corners[2][1]=y;corners[3][1]=y}
+                                3->{corners[0][0]=x;corners[3][0]=x;corners[2][1]=y;corners[3][1]=y}
+                            }; syncLineEnds()
+                        } else if(index==10 && lineMoveMode){ originX=x; originY=y }
+                        updateHandlePositions(); refreshGuide(); true
                     }
                     else -> true
                 }
@@ -243,95 +277,36 @@ class OverlayService : Service() {
         }
         updateHandlePositions()
     }
-
-    private inner class HandleView(val index: Int) : TextView(this@OverlayService)
-
-    private fun updateHandlePositions() {
-        if (handles.isEmpty()) return
-        for (i in handles.indices) {
-            val pt = when (i) {
-                in 0..3 -> corners[i]
-                in 4..9 -> lineEnds[i - 4]
-                else -> floatArrayOf(originX, originY)
-            }
-            val p = handleParams[i]
-            p.x = (pt[0] - dp(21)).toInt()
-            p.y = (pt[1] - dp(21)).toInt()
-            try { wm.updateViewLayout(handles[i], p) } catch (_: Exception) {}
+    private inner class HandleView(val index:Int):TextView(this@OverlayService)
+    private fun updateHandlePositions(){
+        if(handles.isEmpty())return
+        for(i in handles.indices){
+            val pt=when(i){in 0..3->corners[i];in 4..9->lineEnds[i-4];else->floatArrayOf(originX,originY)}
+            val p=handleParams[i];p.x=(pt[0]-dp(21)).toInt();p.y=(pt[1]-dp(21)).toInt()
+            try{wm.updateViewLayout(handles[i],p)}catch(_:Exception){}
         }
     }
-
-    private fun updateHandleModes() {
-        handles.forEachIndexed { i, h ->
-            h.visibility = when {
-                i < 4 && tableEditMode -> View.VISIBLE
-                i == 10 && lineMoveMode -> View.VISIBLE
-                else -> View.GONE
-            }
+    private fun updateHandleModes(){handles.forEachIndexed{i,h->h.visibility=when{ i<4&&tableEditMode->View.VISIBLE;i==10&&lineMoveMode->View.VISIBLE;else->View.GONE }}}
+    private fun refreshGuide(){guide?.invalidate()}
+    private inner class GuideView:View(this@OverlayService){
+        private val line=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE;strokeCap=Paint.Cap.ROUND;style=Paint.Style.STROKE}
+        private val frame=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xAA111111.toInt();strokeWidth=2f;style=Paint.Style.STROKE}
+        private val pocket=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xFFFFD54F.toInt();style=Paint.Style.STROKE}
+        private val center=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.CYAN;style=Paint.Style.STROKE}
+        override fun onDraw(canvas:Canvas){
+            super.onDraw(canvas); line.strokeWidth=lineWidth; pocket.strokeWidth=max(2f,lineWidth*.65f); center.strokeWidth=max(2f,lineWidth*.7f)
+            val path=android.graphics.Path().apply{moveTo(corners[0][0],corners[0][1]);lineTo(corners[1][0],corners[1][1]);lineTo(corners[2][0],corners[2][1]);lineTo(corners[3][0],corners[3][1]);close()}
+            canvas.drawPath(path,frame)
+            for(i in lineEnds.indices){line.color=lineColors[if(i==1||i==4)1 else 0];canvas.drawLine(originX,originY,lineEnds[i][0],lineEnds[i][1],line);pocket.color=lineColors[3];canvas.drawCircle(lineEnds[i][0],lineEnds[i][1],circleRadius,pocket)}
+            center.color=lineColors[1];canvas.drawCircle(originX,originY,circleRadius+4f,center)
         }
     }
-
-    private fun refresh() {
-        status?.text = when {
-            tableEditMode -> "اسحب المربعات الصفراء لضبط أركان الطربيزة"
-            lineMoveMode -> "اسحب الدائرة الوسطى لتحريك كل الخطوط معًا؛ دوائر الجيوب ثابتة"
-            else -> "الخطوط مثبتة | اضغط تحريك الخطوط للتعديل أو ضبط الطربيزة"
-        } + " | سمك: ${lineWidth.toInt()} | الدوائر: ${circleRadius.toInt()}"
-        guide?.invalidate()
-    }
-
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    private inner class GuideView : View(this@OverlayService) {
-        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xCCFFFFFF.toInt()
-            strokeCap = Paint.Cap.ROUND
-            style = Paint.Style.STROKE
-        }
-        private val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xAA111111.toInt()
-            strokeWidth = 2f
-            style = Paint.Style.STROKE
-        }
-        private val pocket = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFFD54F.toInt()
-            style = Paint.Style.STROKE
-        }
-        private val center = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.CYAN
-            style = Paint.Style.STROKE
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            line.strokeWidth = lineWidth
-            pocket.strokeWidth = max(2f, lineWidth * .65f)
-            center.strokeWidth = max(2f, lineWidth * .7f)
-            val path = android.graphics.Path().apply {
-                moveTo(corners[0][0], corners[0][1])
-                lineTo(corners[1][0], corners[1][1])
-                lineTo(corners[2][0], corners[2][1])
-                lineTo(corners[3][0], corners[3][1])
-                close()
-            }
-            canvas.drawPath(path, frame)
-            for (i in lineEnds.indices) {
-                canvas.drawLine(originX, originY, lineEnds[i][0], lineEnds[i][1], line)
-                canvas.drawCircle(lineEnds[i][0], lineEnds[i][1], circleRadius, pocket)
-            }
-            canvas.drawCircle(originX, originY, circleRadius + 4f, center)
-        }
-    }
-
-    override fun onDestroy() {
-        panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        reopenButton?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        handles.forEach { try { wm.removeView(it) } catch (_: Exception) {} }
-        guide?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        handles.clear()
-        handleParams.clear()
-        panel = null
-        guide = null
+    override fun onDestroy(){
+        panel?.let{try{wm.removeView(it)}catch(_:Exception){}}
+        reopenButton?.let{try{wm.removeView(it)}catch(_:Exception){}}
+        handles.forEach{try{wm.removeView(it)}catch(_:Exception){}}
+        guide?.let{try{wm.removeView(it)}catch(_:Exception){}}
+        handles.clear();handleParams.clear();panel=null;guide=null
         super.onDestroy()
     }
 }
