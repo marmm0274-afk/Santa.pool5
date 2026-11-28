@@ -76,7 +76,6 @@ class OverlayService:Service(),SettingsPanelView.Listener{
         addTool(bar,"Q"){} // reserved for the next feature
         addTool(bar,"☒"){canvas?.hideAimingLines();refreshButtons()}
         addTool(bar,"○"){toggleToolbarVisibility()}
-        addTool(bar,"×",34){toggleOverlayCollapsed()}
         toolbar=bar
         val g=if(settings.toolbarRight)Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.LEFT or Gravity.CENTER_VERTICAL
         val p=params(dp(58f*settings.toolbarScale),-2,g);p.x=dp(5f);p.y=settings.toolbarY;toolbarParams=p;wm.addView(bar,p)
