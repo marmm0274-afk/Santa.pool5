@@ -127,32 +127,66 @@ class OverlayService : Service() {
     }
 
     private fun showSettingsDialog() {
-        val box = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = bg(0xF21A140D.toInt(), 0xFFFF861F.toInt(), 16)
         }
-        val heading = TextView(this).apply {
-            text = "الإعدادات"; textSize = 17f; gravity = Gravity.CENTER
+        content.addView(label("الإعدادات", 19f).apply {
             setTextColor(0xFFFFC65C.toInt())
+        }, LinearLayout.LayoutParams(-1, dp(42)))
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
         }
-        box.addView(heading, LinearLayout.LayoutParams(-1, dp(42)))
-        val desc = TextView(this).apply {
-            text = "التحكم في الخطوط والدوائر"; textSize = 13f; gravity = Gravity.CENTER
+
+        section(content, "التحكم في الخطوط والدوائر")
+        hint(content, "غيّر الحجم بالسحب أو باستخدام + و −")
+        settingRow(content, "سُمك الخطوط") { lineWidth = it.toFloat(); refreshGuide() }
+        settingRow(content, "حجم الدوائر") { circleRadius = it.toFloat(); refreshGuide() }
+
+        section(content, "ألوان الخطوط")
+        colorRow(content, "الخطوط الجانبية", 0)
+        colorRow(content, "الخط الأوسط", 1)
+        colorRow(content, "الخطوط الإضافية", 2)
+        colorRow(content, "دوائر الأطراف", 3)
+
+        section(content, "أوضاع التحريك")
+        val tableToggle = CheckBox(this).apply {
+            text = "تحريك إطار الطاولة"
+            textSize = 14f
             setTextColor(0xFFE8DDC8.toInt())
+            buttonTintList = android.content.res.ColorStateList.valueOf(0xFFFF861F.toInt())
+            isChecked = tableEditMode
         }
-        box.addView(desc, LinearLayout.LayoutParams(-1, dp(34)))
-        val close = TextView(this).apply {
-            text = "إغلاق"; textSize = 14f; gravity = Gravity.CENTER
-            setTextColor(Color.BLACK); background = bg(0xFFFF861F.toInt(), 0xFFFFB34B.toInt(), 9)
+        content.addView(tableToggle, rowParams())
+        tableToggle.setOnCheckedChangeListener { _, checked ->
+            tableEditMode = checked
+            updateHandleModes()
         }
-        box.addView(close, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(7) })
+        val lineToggle = CheckBox(this).apply {
+            text = "تحريك نقطة بداية الخطوط"
+            textSize = 14f
+            setTextColor(0xFFE8DDC8.toInt())
+            buttonTintList = android.content.res.ColorStateList.valueOf(0xFFFF861F.toInt())
+            isChecked = lineMoveMode
+        }
+        content.addView(lineToggle, rowParams())
+        lineToggle.setOnCheckedChangeListener { _, checked ->
+            lineMoveMode = checked
+            updateHandleModes()
+        }
+
+        val close = orangeButton("إغلاق")
+        content.addView(close, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         val p = overlayParams().apply {
-            width = min(dp(270), (screenW * .72f).toInt())
-            height = WindowManager.LayoutParams.WRAP_CONTENT; gravity = Gravity.CENTER
+            width = min(dp(310), (screenW * .82f).toInt())
+            height = min((screenH * .72f).toInt(), dp(560))
+            gravity = Gravity.CENTER
         }
-        wm.addView(box, p)
-        close.setOnClickListener { try { wm.removeView(box) } catch (_: Exception) {} }
+        wm.addView(scroll, p)
+        close.setOnClickListener { try { wm.removeView(scroll) } catch (_: Exception) {} }
     }
 
     private fun showOverlayRefreshStatus() { /* menu values are recreated on next open */ }
