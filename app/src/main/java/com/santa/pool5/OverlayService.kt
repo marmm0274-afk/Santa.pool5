@@ -62,7 +62,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private fun createCanvas(){val v=OverlayCanvasView(this,settings);canvas=v;val p=params(-1,-1);p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;canvasParams=p;wm.addView(v,p)}
     private fun button(text:String)=TextView(this).apply{textViewStyle(text)}
     private fun TextView.textViewStyle(text:String){this.text=text;textSize=14f;gravity=Gravity.CENTER;setTextColor(0xFFFFD18A.toInt());background=bg(0xE9161209.toInt(),0xFFFF861F.toInt(),8);isClickable=true;isFocusable=false}
-    private fun addTool(bar:LinearLayout,text:String,action:()->Unit,height:Int=38):TextView{val v=button(text);bar.addView(v,LinearLayout.LayoutParams(dp(48f),dp(height.toFloat())).apply{bottomMargin=dp(4f)});v.setOnClickListener{action()};return v}
+    private fun addTool(bar:LinearLayout,text:String,height:Int=38,action:()->Unit):TextView{val v=button(text);bar.addView(v,LinearLayout.LayoutParams(dp(48f),dp(height.toFloat())).apply{bottomMargin=dp(4f)});v.setOnClickListener{action()};return v}
     private fun createToolbar(){
         val bar=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(4f),dp(6f),dp(4f),dp(6f));background=bg(0xEA17120B.toInt(),0xFFFF861F.toInt(),12)}
         val grip=TextView(this).apply{text="✥";textSize=13f;gravity=Gravity.CENTER;setTextColor(0xFFFFB33B.toInt())};bar.addView(grip,LinearLayout.LayoutParams(dp(48f),dp(23f)))
@@ -75,13 +75,13 @@ class OverlayService:Service(),SettingsPanelView.Listener{
         addTool(bar,"⌫"){canvas?.clearDrawings()}
         addTool(bar,"↕"){toggleNudgePad()}
         addTool(bar,"⚙"){toggleSettings()}
-        addTool(bar,"×",{},34)
+        addTool(bar,"×",34){toggleOverlayCollapsed()}
         toolbar=bar
         val g=if(settings.toolbarRight)Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.LEFT or Gravity.CENTER_VERTICAL
         val p=params(dp(58f*settings.toolbarScale),-2,g);p.x=dp(5f);p.y=settings.toolbarY;toolbarParams=p;wm.addView(bar,p)
         grip.setOnTouchListener{_,e->dragToolbar(e)}
         applyToolbarScale()
-        bar.getChildAt(bar.childCount-1).setOnClickListener{toggleOverlayCollapsed()}
+
     }
     private fun dragToolbar(e:MotionEvent):Boolean{val p=toolbarParams?:return false;when(e.actionMasked){MotionEvent.ACTION_DOWN->return true;MotionEvent.ACTION_MOVE->{p.y=(e.rawY-resources.displayMetrics.heightPixels/2).roundToInt();try{wm.updateViewLayout(toolbar,p)}catch(_:Exception){}};MotionEvent.ACTION_UP->{settings.toolbarY=p.y;scheduleSettingsSave()}};return true}
     private fun applyToolbarScale(){val s=settings.toolbarScale.coerceIn(.55f,1.35f);toolbar?.scaleX=s;toolbar?.scaleY=s;toolbarParams?.let{it.width=dp(58f*s);try{wm.updateViewLayout(toolbar,it)}catch(_:Exception){}}}
