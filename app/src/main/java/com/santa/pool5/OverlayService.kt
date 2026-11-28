@@ -37,6 +37,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private var overlayCollapsed=false
     private var mainVisible=true
     private var modeBeforeSettings=OverlayCanvasView.Mode.MAIN
+    private var lastDrawingMode=OverlayCanvasView.Mode.MAIN
     private var mainButton:TextView?=null
     private var qButton:TextView?=null
     private var bankButton:TextView?=null
@@ -74,6 +75,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
         undoButton=addTool(bar,"↶"){if(canvas?.getMode()==OverlayCanvasView.Mode.BANK)canvas?.undoLastBankLine()else canvas?.undoLastQLine()}
         addTool(bar,"⌫"){canvas?.clearDrawings()}
         addTool(bar,"↕"){toggleNudgePad()}
+        addTool(bar,"◎"){if(canvas?.getMode()==OverlayCanvasView.Mode.PASS_THROUGH)toggleMode(lastDrawingMode)else toggleMode(OverlayCanvasView.Mode.PASS_THROUGH)}
         addTool(bar,"⚙"){toggleSettings()}
         addTool(bar,"×",34){toggleOverlayCollapsed()}
         toolbar=bar
@@ -95,7 +97,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private fun startNudge(dx:Float,dy:Float){stopNudge();nudgeStartedAt=System.currentTimeMillis();val r=object:Runnable{override fun run(){canvas?.nudgeActivePoint(dp(dx).toFloat(),dp(dy).toFloat());handler.postDelayed(this,if(System.currentTimeMillis()-nudgeStartedAt<350)220 else 70)}};nudgeRepeater=r;handler.post(r)}
     private fun stopNudge(){nudgeRepeater?.let{handler.removeCallbacks(it)};nudgeRepeater=null}
     private fun toggleNudgePad(){nudgePad?.visibility=if(nudgePad?.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
-    private fun toggleMode(m:OverlayCanvasView.Mode){canvas?.setMode(m);val p=canvasParams?:return;if(m==OverlayCanvasView.Mode.PASS_THROUGH)p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags=p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv();try{wm.updateViewLayout(canvas,p)}catch(_:Exception){};refreshButtons()}
+    private fun toggleMode(m:OverlayCanvasView.Mode){if(m!=OverlayCanvasView.Mode.PASS_THROUGH)lastDrawingMode=m;canvas?.setMode(m);val p=canvasParams?:return;if(m==OverlayCanvasView.Mode.PASS_THROUGH)p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags=p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv();try{wm.updateViewLayout(canvas,p)}catch(_:Exception){};refreshButtons()}
     private fun refreshButtons(){val m=canvas?.getMode();val on=0xFFFFB33B.toInt();val off=0xFFFFD18A.toInt();mainButton?.setTextColor(if(m==OverlayCanvasView.Mode.MAIN)on else off);qButton?.setTextColor(if(m==OverlayCanvasView.Mode.FREE_Q)on else off);bankButton?.setTextColor(if(m==OverlayCanvasView.Mode.BANK)on else off)}
     private fun toggleSettings(){if(settingsPanel!=null){close();return};modeBeforeSettings=canvas?.getMode()?:OverlayCanvasView.Mode.MAIN;val panel=SettingsPanelView(this,settings,this);settingsPanel=panel
         val p=params(minOf(dp(330f),(resources.displayMetrics.widthPixels*.88f).roundToInt()),minOf((resources.displayMetrics.heightPixels*.82f).roundToInt(),dp(620f)),Gravity.CENTER,true);wm.addView(panel,p)
