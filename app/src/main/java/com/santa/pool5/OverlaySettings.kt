@@ -23,6 +23,8 @@ data class OverlaySettings(
     var toolbarScale: Float = 0.78f,
     var toolbarX: Int = 0,
     var toolbarY: Int = 0,
+    var mainAnchorX: Float = 0f,
+    var mainAnchorY: Float = 0f,
     var activeProfile: Int = 1
 ) {
     fun normalize() {
@@ -39,14 +41,14 @@ data class OverlaySettings(
             .putFloat("lineWidthPx",lineWidthPx).putFloat("circleRadiusPx",circleRadiusPx).putFloat("circleStrokeWidthPx",circleStrokeWidthPx).putFloat("frameStrokeWidthPx",frameStrokeWidthPx)
             .putFloat("opacity",opacity).putInt("bounceCount",bounceCount).putInt("sideLineColor",sideLineColor).putInt("centerLineColor",centerLineColor)
             .putInt("circleColor",circleColor).putInt("borderColor",borderColor).putBoolean("toolbarRight",toolbarRight).putFloat("toolbarScale",toolbarScale)
-            .putInt("toolbarX",toolbarX).putInt("toolbarY",toolbarY).putInt("activeProfile",activeProfile).apply()
+            .putInt("toolbarX",toolbarX).putInt("toolbarY",toolbarY).putFloat("mainAnchorX",mainAnchorX).putFloat("mainAnchorY",mainAnchorY).putInt("activeProfile",activeProfile).apply()
     }
     fun copyFrom(o:OverlaySettings) {
         marginLeftDp=o.marginLeftDp;marginRightDp=o.marginRightDp;marginTopDp=o.marginTopDp;marginBottomDp=o.marginBottomDp
         lineWidthPx=o.lineWidthPx;circleRadiusPx=o.circleRadiusPx;circleStrokeWidthPx=o.circleStrokeWidthPx;frameStrokeWidthPx=o.frameStrokeWidthPx
         opacity=o.opacity;bounceCount=o.bounceCount;sideLineColor=o.sideLineColor;centerLineColor=o.centerLineColor
         circleColor=o.circleColor;borderColor=o.borderColor;toolbarRight=o.toolbarRight;toolbarScale=o.toolbarScale
-        toolbarX=o.toolbarX;toolbarY=o.toolbarY;activeProfile=o.activeProfile
+        toolbarX=o.toolbarX;toolbarY=o.toolbarY;mainAnchorX=o.mainAnchorX;mainAnchorY=o.mainAnchorY;activeProfile=o.activeProfile
     }
     companion object {
         fun load(context:Context):OverlaySettings {
@@ -56,7 +58,7 @@ data class OverlaySettings(
                 lineWidthPx=p.getFloat("lineWidthPx",3f),circleRadiusPx=p.getFloat("circleRadiusPx",10f),circleStrokeWidthPx=p.getFloat("circleStrokeWidthPx",2f),frameStrokeWidthPx=p.getFloat("frameStrokeWidthPx",2f),
                 opacity=p.getFloat("opacity",.92f),bounceCount=p.getInt("bounceCount",1),sideLineColor=p.getInt("sideLineColor",Color.CYAN),centerLineColor=p.getInt("centerLineColor",Color.MAGENTA),
                 circleColor=p.getInt("circleColor",Color.WHITE),borderColor=p.getInt("borderColor",Color.YELLOW),toolbarRight=p.getBoolean("toolbarRight",true),
-                toolbarScale=p.getFloat("toolbarScale",.78f),toolbarX=p.getInt("toolbarX",0),toolbarY=p.getInt("toolbarY",0),activeProfile=p.getInt("activeProfile",1)
+                toolbarScale=p.getFloat("toolbarScale",.78f),toolbarX=p.getInt("toolbarX",0),toolbarY=p.getInt("toolbarY",0),mainAnchorX=p.getFloat("mainAnchorX",0f),mainAnchorY=p.getFloat("mainAnchorY",0f),activeProfile=p.getInt("activeProfile",1)
             ).also{it.normalize()}
         }
     }
@@ -73,7 +75,7 @@ object ProfileStore {
             .putFloat(key(slot,"lineWidthPx"),s.lineWidthPx).putFloat(key(slot,"circleRadiusPx"),s.circleRadiusPx).putFloat(key(slot,"circleStrokeWidthPx"),s.circleStrokeWidthPx).putFloat(key(slot,"frameStrokeWidthPx"),s.frameStrokeWidthPx)
             .putFloat(key(slot,"opacity"),s.opacity).putInt(key(slot,"bounceCount"),s.bounceCount).putInt(key(slot,"sideLineColor"),s.sideLineColor).putInt(key(slot,"centerLineColor"),s.centerLineColor)
             .putInt(key(slot,"circleColor"),s.circleColor).putInt(key(slot,"borderColor"),s.borderColor).putBoolean(key(slot,"toolbarRight"),s.toolbarRight)
-            .putFloat(key(slot,"toolbarScale"),s.toolbarScale).putInt(key(slot,"toolbarX"),s.toolbarX).putInt(key(slot,"toolbarY"),s.toolbarY).apply()
+            .putFloat(key(slot,"toolbarScale"),s.toolbarScale).putInt(key(slot,"toolbarX"),s.toolbarX).putInt(key(slot,"toolbarY"),s.toolbarY).putFloat(key(slot,"mainAnchorX"),s.mainAnchorX).putFloat(key(slot,"mainAnchorY"),s.mainAnchorY).apply()
     }
     fun load(context:Context,slot:Int,target:OverlaySettings):Boolean {
         val p=prefs(context);if(!p.contains(key(slot,"lineWidthPx")))return false
@@ -85,7 +87,7 @@ object ProfileStore {
         target.sideLineColor=p.getInt(key(slot,"sideLineColor"),target.sideLineColor);target.centerLineColor=p.getInt(key(slot,"centerLineColor"),target.centerLineColor)
         target.circleColor=p.getInt(key(slot,"circleColor"),target.circleColor);target.borderColor=p.getInt(key(slot,"borderColor"),target.borderColor)
         target.toolbarRight=p.getBoolean(key(slot,"toolbarRight"),target.toolbarRight);target.toolbarScale=p.getFloat(key(slot,"toolbarScale"),target.toolbarScale)
-        target.toolbarX=p.getInt(key(slot,"toolbarX"),target.toolbarX);target.toolbarY=p.getInt(key(slot,"toolbarY"),target.toolbarY)
+        target.toolbarX=p.getInt(key(slot,"toolbarX"),target.toolbarX);target.toolbarY=p.getInt(key(slot,"toolbarY"),target.toolbarY);target.mainAnchorX=p.getFloat(key(slot,"mainAnchorX"),target.mainAnchorX);target.mainAnchorY=p.getFloat(key(slot,"mainAnchorY"),target.mainAnchorY)
         target.activeProfile=slot;target.normalize();return true
     }
     private fun prefs(c:Context)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
