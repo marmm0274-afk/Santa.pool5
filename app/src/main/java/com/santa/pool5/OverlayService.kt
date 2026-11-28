@@ -13,7 +13,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -26,7 +25,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private var canvas:OverlayCanvasView?=null
     private var toolbar:LinearLayout?=null
     private var settingsPanel:SettingsPanelView?=null
-    private var nudgePad:GridLayout?=null
+    private var nudgePad:LinearLayout?=null
     private var collapsedButton:TextView?=null
     private var toolbarParams:WindowManager.LayoutParams?=null
     private var canvasParams:WindowManager.LayoutParams?=null
@@ -68,33 +67,36 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private fun createToolbar(){
         val bar=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(4f),dp(6f),dp(4f),dp(6f));background=bg(0xEA17120B.toInt(),0xFFFF861F.toInt(),12)}
         // Compact vertical toolbar matching the supplied reference: settings first.
-        val grip=TextView(this).apply{text="⋮";textSize=13f;gravity=Gravity.CENTER;setTextColor(0xFFFFB33B.toInt())};bar.addView(grip,LinearLayout.LayoutParams(dp(48f),dp(18f)))
         addTool(bar,"⚙"){toggleSettings()}
-        addTool(bar,"✥"){toggleNudgePad()}
         addTool(bar,"N"){} // reserved for the next feature
-        addTool(bar,"F"){canvas?.toggleLinesMovable();refreshButtons()}
+        addTool(bar,"F"){toggleFineMovement()}
         addTool(bar,"Q"){} // reserved for the next feature
         addTool(bar,"☒"){canvas?.hideAimingLines();refreshButtons()}
         addTool(bar,"○"){toggleToolbarVisibility()}
         toolbar=bar
         val g=if(settings.toolbarRight)Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.LEFT or Gravity.CENTER_VERTICAL
         val p=params(dp(58f*settings.toolbarScale),-2,g);p.x=dp(5f);p.y=settings.toolbarY;toolbarParams=p;wm.addView(bar,p)
-        grip.setOnTouchListener{_,e->dragToolbar(e)}
         applyToolbarScale()
 
     }
-    private fun dragToolbar(e:MotionEvent):Boolean{val p=toolbarParams?:return false;when(e.actionMasked){MotionEvent.ACTION_DOWN->return true;MotionEvent.ACTION_MOVE->{p.y=(e.rawY-resources.displayMetrics.heightPixels/2).roundToInt();try{wm.updateViewLayout(toolbar,p)}catch(_:Exception){}};MotionEvent.ACTION_UP->{settings.toolbarY=p.y;scheduleSettingsSave()}};return true}
     private fun applyToolbarScale(){val s=settings.toolbarScale.coerceIn(.55f,1.35f);toolbar?.scaleX=s;toolbar?.scaleY=s;toolbarParams?.let{it.width=dp(58f*s);try{wm.updateViewLayout(toolbar,it)}catch(_:Exception){}}}
     private fun applyToolbarPosition(){toolbarParams?.let{it.gravity=if(settings.toolbarRight)Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.LEFT or Gravity.CENTER_VERTICAL;it.x=dp(5f);try{wm.updateViewLayout(toolbar,it)}catch(_:Exception){}}}
     private fun createNudgePad(){
-        val grid=GridLayout(this).apply{columnCount=3;rowCount=3;setPadding(dp(5f),dp(5f),dp(5f),dp(5f));background=bg(0xE9161209.toInt(),0xFFFF861F.toInt(),12)}
-        fun cell(s:String,dx:Float,dy:Float){val v=button(s);grid.addView(v,GridLayout.LayoutParams().apply{width=dp(38f);height=dp(38f);setMargins(dp(2f),dp(2f),dp(2f),dp(2f))});v.setOnTouchListener{_,e->when(e.actionMasked){MotionEvent.ACTION_DOWN->{startNudge(dx,dy);true};MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{stopNudge();true};else->true}}}
-        cell("↑",0f,-2f);cell("←",-2f,0f);cell("•",0f,0f);cell("→",2f,0f);cell("↓",0f,2f)
-        nudgePad=grid;val p=params(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL);p.y=dp(80f);wm.addView(grid,p);grid.visibility=View.GONE
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(8f),dp(7f),dp(8f),dp(7f));background=bg(0xE9161209.toInt(),0xFFFF861F.toInt(),12)}
+        panel.addView(TextView(this).apply{text="التحريك الدقيق";textSize=14f;gravity=Gravity.CENTER;setTextColor(0xFFFFB33B.toInt())},LinearLayout.LayoutParams(-1,dp(28f)))
+        val grid=android.widget.GridLayout(this).apply{columnCount=3;rowCount=2;setPadding(dp(2f),dp(2f),dp(2f),dp(2f))}
+        fun cell(s:String,dx:Float,dy:Float){val v=button(s);grid.addView(v,android.widget.GridLayout.LayoutParams().apply{width=dp(42f);height=dp(40f);setMargins(dp(2f),dp(2f),dp(2f),dp(2f))});v.setOnTouchListener{_,e->when(e.actionMasked){MotionEvent.ACTION_DOWN->{startNudge(dx,dy);true};MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{stopNudge();true};else->true}}}
+        cell("↑",0f,-1f);cell("←",-1f,0f);cell("↓",0f,1f);cell("→",1f,0f)
+        panel.addView(grid,LinearLayout.LayoutParams(-2,-2))
+        val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+        actions.addView(button("إعادة الضبط").apply{setOnClickListener{canvas?.resetMainAnchor()}},LinearLayout.LayoutParams(-2,dp(38f)).apply{marginEnd=dp(4f)})
+        actions.addView(button("إغلاق").apply{setOnClickListener{canvas?.setLinesMovable(false);panel.visibility=View.GONE;refreshButtons()}},LinearLayout.LayoutParams(-2,dp(38f)))
+        panel.addView(actions,LinearLayout.LayoutParams(-1,dp(42f)))
+        nudgePad=panel;val p=params(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL);p.y=dp(80f);wm.addView(panel,p);panel.visibility=View.GONE
     }
-    private fun startNudge(dx:Float,dy:Float){stopNudge();nudgeStartedAt=System.currentTimeMillis();val r=object:Runnable{override fun run(){canvas?.nudgeActivePoint(dp(dx).toFloat(),dp(dy).toFloat());handler.postDelayed(this,if(System.currentTimeMillis()-nudgeStartedAt<350)220 else 70)}};nudgeRepeater=r;handler.post(r)}
+    private fun startNudge(dx:Float,dy:Float){stopNudge();nudgeStartedAt=System.currentTimeMillis();val r=object:Runnable{override fun run(){canvas?.nudgeActivePoint(dp(dx).toFloat(),dp(dy).toFloat());handler.postDelayed(this,if(System.currentTimeMillis()-nudgeStartedAt<500)180 else 120)}};nudgeRepeater=r;handler.post(r)}
     private fun stopNudge(){nudgeRepeater?.let{handler.removeCallbacks(it)};nudgeRepeater=null}
-    private fun toggleNudgePad(){nudgePad?.visibility=if(nudgePad?.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
+    private fun toggleFineMovement(){val v=canvas?:return;v.toggleLinesMovable();val active=v.areLinesMovable();nudgePad?.visibility=if(active)View.VISIBLE else View.GONE;if(!active)stopNudge();refreshButtons()}
     private fun toggleToolbarVisibility(){
         toolbarHidden=!toolbarHidden
         if(toolbarHidden){
@@ -106,7 +108,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
         }
     }
     private fun toggleMode(m:OverlayCanvasView.Mode){if(m!=OverlayCanvasView.Mode.PASS_THROUGH)lastDrawingMode=m;canvas?.setMode(m);val p=canvasParams?:return;if(m==OverlayCanvasView.Mode.PASS_THROUGH)p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags=p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv();try{wm.updateViewLayout(canvas,p)}catch(_:Exception){};refreshButtons()}
-    private fun refreshButtons(){val m=canvas?.getMode();val on=0xFFFFB33B.toInt();val off=0xFFFFD18A.toInt();mainButton?.setTextColor(if(m==OverlayCanvasView.Mode.MAIN)on else off);qButton?.setTextColor(if(m==OverlayCanvasView.Mode.FREE_Q)on else off);bankButton?.setTextColor(if(m==OverlayCanvasView.Mode.BANK)on else off)}
+    private fun refreshButtons(){val m=canvas?.getMode();val on=0xFFFFB33B.toInt();val off=0xFFFFD18A.toInt();mainButton?.setTextColor(if(m==OverlayCanvasView.Mode.MAIN)on else off);qButton?.setTextColor(if(m==OverlayCanvasView.Mode.FREE_Q)on else off);bankButton?.setTextColor(if(m==OverlayCanvasView.Mode.BANK)on else off);toolbar?.let{bar->if(bar.childCount>2){val f=bar.getChildAt(2) as? TextView;f?.setTextColor(if(canvas?.areLinesMovable()==true)on else off)}}}
     private fun toggleSettings(){if(settingsPanel!=null){close();return};modeBeforeSettings=canvas?.getMode()?:OverlayCanvasView.Mode.MAIN;val panel=SettingsPanelView(this,settings,this);settingsPanel=panel
         // Keep the settings window compact so the table and aiming lines remain visible.
         val p=params(minOf(dp(260f),(resources.displayMetrics.widthPixels*.72f).roundToInt()),minOf((resources.displayMetrics.heightPixels*.62f).roundToInt(),dp(430f)),Gravity.CENTER,true)
@@ -122,8 +124,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     override fun hideMain(){mainVisible=!mainVisible;if(mainVisible)canvas?.showMainInterface()else canvas?.hideMainInterface()}
     override fun saveProfile(slot:Int,name:String){ProfileStore.save(this,slot,settings,name);settings.activeProfile=slot;canvas?.refreshProfileName(name,slot);scheduleSettingsSave();Toast.makeText(this,"تم حفظ البروفايل $slot",Toast.LENGTH_SHORT).show()}
     override fun loadProfile(slot:Int){if(ProfileStore.load(this,slot,settings)){canvas?.setSettings(settings);canvas?.refreshProfileName(ProfileStore.getName(this,slot),slot);changed();Toast.makeText(this,"تم تحميل البروفايل $slot",Toast.LENGTH_SHORT).show()}else Toast.makeText(this,"البروفايل فارغ",Toast.LENGTH_SHORT).show()}
-    override fun nudge(dx:Float,dy:Float){canvas?.nudgeActivePoint(dp(dx).toFloat(),dp(dy).toFloat())}
-    private fun scheduleSettingsSave(){settingsSaver?.let{handler.removeCallbacks(it)};val r=Runnable{settings.save(this)};settingsSaver=r;handler.postDelayed(r,SAVE_DELAY_MS)}
+        private fun scheduleSettingsSave(){settingsSaver?.let{handler.removeCallbacks(it)};val r=Runnable{settings.save(this)};settingsSaver=r;handler.postDelayed(r,SAVE_DELAY_MS)}
     private fun toggleOverlayCollapsed(){if(!overlayCollapsed){toolbar?.let{remove(it)};toolbar=null;overlayCollapsed=true;val b=button("☰");collapsedButton=b;val p=params(dp(46f),dp(46f),if(settings.toolbarRight)Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.LEFT or Gravity.CENTER_VERTICAL);p.x=dp(5f);wm.addView(b,p);b.setOnClickListener{toggleOverlayCollapsed()}}else{collapsedButton?.let{remove(it)};collapsedButton=null;overlayCollapsed=false;createToolbar();refreshButtons()}}
     override fun onDestroy(){stopNudge();settingsSaver?.let{handler.removeCallbacks(it)};settingsPanel?.let{remove(it)};nudgePad?.let{remove(it)};toolbar?.let{remove(it)};collapsedButton?.let{remove(it)};canvas?.let{remove(it)};try{if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE)else stopForeground(true)}catch(_:Exception){};super.onDestroy()}
 }
