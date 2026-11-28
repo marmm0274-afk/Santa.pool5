@@ -128,7 +128,9 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
             val b=PointF(to.x+shiftX,to.y+shiftY)
             for(offset in floatArrayOf(-spacing,0f,spacing)){
                 val color=if(offset==0f)settings.centerLineColor else settings.sideLineColor
-                val start=PointF(a.x+nx*offset,a.y+ny*offset)
+                // All three guides begin at the exact pocket anchor. Their
+                // separation is introduced only along the far end of the path.
+                val start=PointF(from.x,from.y)
                 val end=PointF(b.x+nx*offset,b.y+ny*offset)
                 drawLine(c,start,end,color)
             }
@@ -158,14 +160,25 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         when(mode){
             Mode.MAIN->when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{
-                    // Only the center aiming circle is draggable. The six pocket markers stay fixed.
-                    activeSource=if(linesMovable&&dist2(p,mainAnchor)<=settings.circleRadiusPx.pow(2)*16f)6 else -1
+                    // Start a drag only when the user touches the center handle.
+                    // All other touches pass through to the game and toolbar.
+                    activeSource=if(linesMovable&&dist2(p,mainAnchor)<=settings.circleRadiusPx.pow(2)*25f)6 else -1
+                    if(activeSource!=6)return false
+                    parent?.requestDisallowInterceptTouchEvent(true)
                     return true
                 }
-                MotionEvent.ACTION_MOVE->{if(activeSource in 0..5)aimEnds[activeSource].set(p.x.coerceIn(frame.left,frame.right),p.y.coerceIn(frame.top,frame.bottom)) else if(activeSource==6)mainAnchor.set(p.x.coerceIn(frame.left,frame.right),p.y.coerceIn(frame.top,frame.bottom))}
+                MotionEvent.ACTION_MOVE->{
+                    if(activeSource==6){
+                        val index=e.findPointerIndex(e.getPointerId(0)).coerceAtLeast(0)
+                        val x=e.getX(index).coerceIn(frame.left,frame.right)
+                        val y=e.getY(index).coerceIn(frame.top,frame.bottom)
+                        if(x!=mainAnchor.x||y!=mainAnchor.y){mainAnchor.set(x,y);invalidate()}
+                    }
+                }
                 MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
                     if(activeSource==6){settings.mainAnchorX=mainAnchor.x;settings.mainAnchorY=mainAnchor.y;onGeometryChanged?.invoke()}
                     activeSource=-1
+                    parent?.requestDisallowInterceptTouchEvent(false)
                 }
             }
             Mode.FREE_Q->when(e.actionMasked){
