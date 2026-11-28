@@ -59,7 +59,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
         val b=if(Build.VERSION.SDK_INT>=26)Notification.Builder(this,CHANNEL_ID)else Notification.Builder(this)
         return b.setSmallIcon(android.R.drawable.ic_menu_compass).setContentTitle("Santa Pool Tools").setContentText("أدوات الرسم العائمة تعمل").setOngoing(true).addAction(android.R.drawable.ic_media_pause,"إيقاف",stop).build()
     }
-    private fun createCanvas(){val v=OverlayCanvasView(this,settings);canvas=v;val p=params(-1,-1);p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;canvasParams=p;wm.addView(v,p)}
+    private fun createCanvas(){val v=OverlayCanvasView(this,settings);canvas=v;v.onGeometryChanged={scheduleSettingsSave()};val p=params(-1,-1);p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;canvasParams=p;wm.addView(v,p)}
     private fun button(text:String)=TextView(this).apply{textViewStyle(text)}
     private fun TextView.textViewStyle(text:String){this.text=text;textSize=14f;gravity=Gravity.CENTER;setTextColor(0xFFFFD18A.toInt());background=bg(0xE9161209.toInt(),0xFFFF861F.toInt(),8);isClickable=true;isFocusable=false}
     private fun addTool(bar:LinearLayout,text:String,height:Int=38,action:()->Unit):TextView{val v=button(text);bar.addView(v,LinearLayout.LayoutParams(dp(48f),dp(height.toFloat())).apply{bottomMargin=dp(4f)});v.setOnClickListener{action()};return v}
