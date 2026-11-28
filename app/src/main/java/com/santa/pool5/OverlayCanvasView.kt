@@ -98,7 +98,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         paint.reset();paint.isAntiAlias=true;paint.color=alpha(settings.borderColor);paint.style=Paint.Style.STROKE;paint.strokeWidth=settings.frameStrokeWidthPx
         c.drawRoundRect(frame,2f*density,2f*density,paint)
         aimEnds.forEach{drawCircle(c,it,settings.circleColor)}
-        when(mode){
+        if(aimingLinesVisible)when(mode){
             Mode.MAIN->drawMain(c)
             Mode.FREE_Q->{drawMain(c);drawQ(c)}
             Mode.BANK->drawBank(c)
@@ -107,7 +107,6 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         if(profileName.isNotBlank()){paint.reset();paint.isAntiAlias=true;paint.color=alpha(settings.centerLineColor);paint.textSize=12f*density;c.drawText("$profileSlot · $profileName",frame.left,frame.top-8f*density,paint)}
     }
     private fun drawMain(c:Canvas){
-        if(!aimingLinesVisible)return
         for(i in aimEnds.indices)drawLine(c,mainAnchor,aimEnds[i],if(i==1||i==4)settings.centerLineColor else settings.sideLineColor)
         // Two extra parallel center guides help judge the ball's exact travel lane.
         val guideOffset=settings.circleRadiusPx*1.5f
