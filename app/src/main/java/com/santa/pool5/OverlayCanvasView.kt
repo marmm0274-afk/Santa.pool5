@@ -18,7 +18,9 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
     private var mode=Mode.MAIN
     private var mainAnchor=PointF()
     private var anchorReady=false
-    private var mainVisible=true\n    private var aimingLinesVisible=true\n    private var linesMovable=true
+    private var mainVisible=true
+    private var aimingLinesVisible=true
+    private var linesMovable=true
     private var activeSource=-1
     private var qStart:PointF?=null
     private var qEnd:PointF?=null
@@ -34,7 +36,9 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
     var onGeometryChanged:(()->Unit)?=null
     init{isClickable=true;setLayerType(LAYER_TYPE_HARDWARE,null)}
     fun setSettings(value:OverlaySettings){settings=value;if(settings.mainAnchorX<=0f||settings.mainAnchorY<=0f)anchorReady=false;updateGeometry(width,height);invalidate()}
-    fun getMode()=mode\n    fun toggleLinesMovable(){aimingLinesVisible=true;linesMovable=!linesMovable;invalidate()}\n    fun hideAimingLines(){aimingLinesVisible=false;invalidate()}
+    fun getMode()=mode
+    fun toggleLinesMovable(){aimingLinesVisible=true;linesMovable=!linesMovable;invalidate()}
+    fun hideAimingLines(){aimingLinesVisible=false;invalidate()}
     fun setMode(value:Mode){mode=value;activeSource=-1;invalidate()}
     fun hideMainInterface(){mainVisible=false;invalidate()}
     fun showMainInterface(){mainVisible=true;invalidate()}
@@ -119,7 +123,8 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
             Mode.MAIN->when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{
                     // Only the center aiming circle is draggable. The six pocket markers stay fixed.
-                    activeSource=if(linesMovable)findSource(p) else -1\n                    if(activeSource<0&&dist2(p,mainAnchor)<=settings.circleRadiusPx.pow(2)*16f)activeSource=6
+                    activeSource=if(linesMovable)findSource(p) else -1
+                    if(activeSource<0&&dist2(p,mainAnchor)<=settings.circleRadiusPx.pow(2)*16f)activeSource=6
                     return true
                 }
                 MotionEvent.ACTION_MOVE->{if(activeSource in 0..5)aimEnds[activeSource].set(p.x.coerceIn(frame.left,frame.right),p.y.coerceIn(frame.top,frame.bottom)) else if(activeSource==6)mainAnchor.set(p.x.coerceIn(frame.left,frame.right),p.y.coerceIn(frame.top,frame.bottom))}
