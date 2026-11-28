@@ -150,6 +150,7 @@ class OverlayService : Service() {
         hint(content, "غيّر الحجم بالسحب أو باستخدام + و −")
         settingRow(content, "سُمك الخطوط") { lineWidth = it.toFloat(); refreshGuide() }
         settingRow(content, "حجم الدوائر") { circleRadius = it.toFloat(); refreshGuide() }
+        angleRow(content)
 
         section(content, "ألوان الخطوط")
         colorRow(content, "الخطوط الجانبية", 0)
@@ -192,6 +193,40 @@ class OverlayService : Service() {
         }
         wm.addView(scroll, p)
         close.setOnClickListener { try { wm.removeView(scroll) } catch (_: Exception) {} }
+    }
+
+    private fun angleRow(parent: LinearLayout) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = bg(0xA91B180D.toInt(),0xFF4B3217.toInt()); setPadding(dp(8),dp(5),dp(8),dp(4)) }
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val value = label("0°",15f)
+        head.addView(value, LinearLayout.LayoutParams(0,dp(38),1f))
+        head.addView(label("زاوية الخطوط",15f), LinearLayout.LayoutParams(dp(125),dp(38)))
+        box.addView(head)
+        val seek = SeekBar(this).apply { max = 360; progressTintList = android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt()); thumbTintList = android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt()) }
+        box.addView(seek)
+        var previous = 0
+        seek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, user: Boolean) {
+                value.text = p.toString() + "°"
+                if (user) {
+                    val delta = Math.toRadians((p - previous).toDouble())
+                    val cs = kotlin.math.cos(delta).toFloat()
+                    val sn = kotlin.math.sin(delta).toFloat()
+                    for (pt in lineEnds) {
+                        val dx = pt[0] - originX
+                        val dy = pt[1] - originY
+                        pt[0] = originX + dx * cs - dy * sn
+                        pt[1] = originY + dx * sn + dy * cs
+                    }
+                    previous = p
+                    updateHandlePositions()
+                    refreshGuide()
+                }
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        parent.addView(box,rowParams())
     }
 
     private fun showOverlayRefreshStatus() { /* menu values are recreated on next open */ }
