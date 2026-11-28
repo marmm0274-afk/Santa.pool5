@@ -33,7 +33,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
     private var profileSlot=1
     var onGeometryChanged:(()->Unit)?=null
     init{isClickable=true;setLayerType(LAYER_TYPE_HARDWARE,null)}
-    fun setSettings(value:OverlaySettings){settings=value;updateGeometry(width,height);invalidate()}
+    fun setSettings(value:OverlaySettings){settings=value;if(settings.mainAnchorX<=0f||settings.mainAnchorY<=0f)anchorReady=false;updateGeometry(width,height);invalidate()}
     fun getMode()=mode
     fun setMode(value:Mode){mode=value;activeSource=-1;invalidate()}
     fun hideMainInterface(){mainVisible=false;invalidate()}
@@ -72,7 +72,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         frame.set(l,t,max(l+1f,r),max(t+1f,b))
         val xs=floatArrayOf(frame.left,frame.centerX(),frame.right)
         for(i in 0..2){aimEnds[i].set(xs[i],frame.top);aimEnds[i+3].set(xs[i],frame.bottom)}
-        if(!anchorReady){val ax=settings.mainAnchorX;val ay=settings.mainAnchorY;if(ax>0f&&ay>0f){mainAnchor.set(ax.coerceIn(frame.left,frame.right),ay.coerceIn(frame.top,frame.bottom))}else mainAnchor.set(frame.centerX(),frame.centerY());anchorReady=true}
+        if(!anchorReady){val ax=settings.mainAnchorX;val ay=settings.mainAnchorY;if(ax>0f&&ay>0f){mainAnchor.set(ax.coerceIn(frame.left,frame.right),ay.coerceIn(frame.top,frame.bottom))}else mainAnchor.set(frame.centerX(),frame.centerY());anchorReady=true;settings.mainAnchorX=mainAnchor.x;settings.mainAnchorY=mainAnchor.y}
     }
     private fun alpha(color:Int)=Color.argb((Color.alpha(color)*settings.opacity).roundToInt().coerceIn(0,255),Color.red(color),Color.green(color),Color.blue(color))
     private fun drawLine(c:Canvas,a:PointF,b:PointF,color:Int,width:Float=settings.lineWidthPx){
