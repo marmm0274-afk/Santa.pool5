@@ -92,7 +92,20 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     }
     private fun startNudge(dx:Float,dy:Float){stopNudge();nudgeStartedAt=System.currentTimeMillis();val r=object:Runnable{override fun run(){canvas?.nudgeActivePoint(dp(dx).toFloat(),dp(dy).toFloat());handler.postDelayed(this,if(System.currentTimeMillis()-nudgeStartedAt<500)180 else 120)}};nudgeRepeater=r;handler.post(r)}
     private fun stopNudge(){nudgeRepeater?.let{handler.removeCallbacks(it)};nudgeRepeater=null}
-    private fun toggleFineMovement(){val v=canvas?:return;v.toggleLinesMovable();val active=v.areLinesMovable();nudgePad?.visibility=if(active)View.VISIBLE else View.GONE;if(!active)stopNudge();refreshButtons()}
+    private fun toggleFineMovement(){
+        val v=canvas?:return
+        v.toggleLinesMovable()
+        val active=v.areLinesMovable()
+        // F off = freeze the drawing layer and pass all screen touches through.
+        canvasParams?.let{p->
+            if(active)p.flags=p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            else p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            try{wm.updateViewLayout(v,p)}catch(_:Exception){}
+        }
+        nudgePad?.visibility=if(active)View.VISIBLE else View.GONE
+        if(!active)stopNudge()
+        refreshButtons()
+    }
     private fun toggleToolbarVisibility(){
         toolbarHidden=!toolbarHidden
         if(toolbarHidden){
