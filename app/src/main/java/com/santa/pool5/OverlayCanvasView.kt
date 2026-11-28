@@ -110,12 +110,22 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         if(profileName.isNotBlank()){paint.reset();paint.isAntiAlias=true;paint.color=alpha(settings.centerLineColor);paint.textSize=12f*density;c.drawText("$profileSlot · $profileName",frame.left,frame.top-8f*density,paint)}
     }
     private fun drawMain(c:Canvas){
-        // Exactly three parallel guides; the center handle moves all three together.
+        // Three pocket-to-pocket lanes: left, middle and right. Each lane has
+        // three parallel guides; dragging the single center handle shifts all
+        // nine guides together while the six pocket markers remain fixed.
         val spacing=max(settings.circleRadiusPx*2f,8f*density)
-        val x=mainAnchor.x
-        drawLine(c,PointF(x-spacing,frame.top),PointF(x-spacing,frame.bottom),settings.sideLineColor)
-        drawLine(c,PointF(x,frame.top),PointF(x,frame.bottom),settings.centerLineColor)
-        drawLine(c,PointF(x+spacing,frame.top),PointF(x+spacing,frame.bottom),settings.sideLineColor)
+        val shiftX=mainAnchor.x-frame.centerX()
+        val laneCenters=floatArrayOf(
+            frame.left+frame.width()*.22f,
+            frame.centerX(),
+            frame.right-frame.width()*.22f
+        )
+        laneCenters.forEachIndexed{index,baseX->
+            val x=baseX+shiftX
+            drawLine(c,PointF((x-spacing).coerceIn(frame.left,frame.right),frame.top),PointF((x-spacing).coerceIn(frame.left,frame.right),frame.bottom),settings.sideLineColor)
+            drawLine(c,PointF(x.coerceIn(frame.left,frame.right),frame.top),PointF(x.coerceIn(frame.left,frame.right),frame.bottom),settings.centerLineColor)
+            drawLine(c,PointF((x+spacing).coerceIn(frame.left,frame.right),frame.top),PointF((x+spacing).coerceIn(frame.left,frame.right),frame.bottom),settings.sideLineColor)
+        }
         drawCircle(c,mainAnchor,settings.centerLineColor,settings.circleRadiusPx+2f)
     }
     private fun drawQ(c:Canvas){qSegments.forEach{drawLine(c,it.start,it.end,settings.centerLineColor);drawCircle(c,it.start,settings.circleColor,settings.circleRadiusPx*.45f,true);drawCircle(c,it.end,settings.circleColor)};val a=qStart;val b=qEnd;if(a!=null&&b!=null)drawLine(c,a,b,settings.centerLineColor)}
