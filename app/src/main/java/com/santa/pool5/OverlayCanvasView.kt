@@ -108,30 +108,40 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         if(profileName.isNotBlank()){paint.reset();paint.isAntiAlias=true;paint.color=alpha(settings.centerLineColor);paint.textSize=12f*density;c.drawText("$profileSlot · $profileName",frame.left,frame.top-8f*density,paint)}
     }
     private fun drawMain(c:Canvas){
-        // Exactly three guides: left, center and right. Each guide is anchored
-        // to its own fixed pair of pocket markers; only the shared center
-        // handle changes the curve, so all three move together without
-        // allowing any pocket endpoint to drift.
-        fun drawPocketGuide(from:PointF,to:PointF,color:Int){
-            val path=Path().apply{
-                moveTo(from.x,from.y)
-                quadTo(mainAnchor.x,mainAnchor.y,to.x,to.y)
+        // All six pocket centers are immutable endpoints. The movable center
+        // handle is the quadratic control point, so dragging it reshapes all
+        // three pocket-to-pocket lanes without detaching either end.
+        val spacing=max(settings.circleRadiusPx*2f,8f*density)
+        fun drawLane(from:PointF,to:PointF){
+            val dx=to.x-from.x
+            val dy=to.y-from.y
+            val length=hypot(dx,dy)
+            if(length<1f)return
+            val nx=-dy/length
+            val ny=dx/length
+            for(offset in floatArrayOf(-spacing,0f,spacing)){
+                val color=if(offset==0f)settings.centerLineColor else settings.sideLineColor
+                val control=PointF(mainAnchor.x+nx*offset,mainAnchor.y+ny*offset)
+                val path=Path().apply{
+                    moveTo(from.x,from.y)
+                    quadTo(control.x,control.y,to.x,to.y)
+                }
+                paint.reset()
+                paint.isAntiAlias=true
+                paint.color=alpha(color,linesMovable)
+                paint.strokeWidth=settings.lineWidthPx*(if(linesMovable)1.35f else 1f)
+                paint.strokeCap=Paint.Cap.ROUND
+                paint.strokeJoin=Paint.Join.ROUND
+                paint.style=Paint.Style.STROKE
+                c.drawPath(path,paint)
             }
-            paint.reset()
-            paint.isAntiAlias=true
-            paint.color=alpha(color,linesMovable)
-            paint.strokeWidth=settings.lineWidthPx*(if(linesMovable)1.35f else 1f)
-            paint.strokeCap=Paint.Cap.ROUND
-            paint.strokeJoin=Paint.Join.ROUND
-            paint.style=Paint.Style.STROKE
-            c.drawPath(path,paint)
         }
         c.save()
         c.clipRect(frame)
-        // The six pocket points are immutable endpoints for the three guides.
-        drawPocketGuide(aimEnds[0],aimEnds[3],settings.sideLineColor)
-        drawPocketGuide(aimEnds[1],aimEnds[4],settings.centerLineColor)
-        drawPocketGuide(aimEnds[2],aimEnds[5],settings.sideLineColor)
+        // Each lane terminates at two fixed pocket centers.
+        drawLane(aimEnds[0],aimEnds[5])
+        drawLane(aimEnds[1],aimEnds[4])
+        drawLane(aimEnds[2],aimEnds[3])
         c.restore()
         aimEnds.forEach{drawCircle(c,it,settings.circleColor)}
         drawCircle(c,mainAnchor,settings.centerLineColor,settings.circleRadiusPx*1.65f)
