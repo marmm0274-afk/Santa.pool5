@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 class SettingsPanelView(context:Context,private val settings:OverlaySettings,private val listener:Listener):ScrollView(context){
     interface Listener{
         fun changed();fun close();fun reset();fun clear();fun hideMain()
-        fun saveProfile(slot:Int,name:String);fun loadProfile(slot:Int);fun nudge(dx:Float,dy:Float)
+        fun saveProfile(slot:Int,name:String);fun loadProfile(slot:Int)
     }
     private val density=resources.displayMetrics.density
     private val root=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(10),dp(12),dp(10));background=bg(0xF21A140D.toInt(),0xFFFF861F.toInt(),15)}
@@ -68,11 +68,6 @@ class SettingsPanelView(context:Context,private val settings:OverlaySettings,pri
         val side=row();side.addView(button(if(settings.toolbarRight)"الأزرار في يمين الشاشة ✓" else "الأزرار في يسار الشاشة"){settings.toolbarRight=!settings.toolbarRight;listener.changed()});root.addView(side,params())
         val actionsRow=row();actionsRow.addView(button("إخفاء أو إظهار جميع محتويات الطبقة"){listener.hideMain()});actionsRow.addView(button("مسح جميع الخطوط"){listener.clear()});root.addView(actionsRow,params())
         section("الحفظ والتحميل");(1..ProfileStore.SLOT_COUNT).forEach{addProfileRow(it)}
-        section("التحريك الدقيق")
-        val pad=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER}
-        val up=LinearLayout(context).apply{gravity=Gravity.CENTER};up.addView(button("↑"){listener.nudge(0f,-2f)});pad.addView(up)
-        val mid=LinearLayout(context).apply{gravity=Gravity.CENTER};mid.addView(button("←"){listener.nudge(-2f,0f)});mid.addView(button("↓"){listener.nudge(0f,2f)});mid.addView(button("→"){listener.nudge(2f,0f)});pad.addView(mid);root.addView(pad,params())
-        val bottom=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER};bottom.addView(button("إعادة الضبط"){listener.reset()});bottom.addView(button("إغلاق"){listener.close()});root.addView(bottom,params())
     }
     private fun addProfileRow(slot:Int){
         val r=row();val name=EditText(context).apply{setSingleLine(true);textSize=12f;setTextColor(Color.WHITE);setHintTextColor(0xFFB99B6B.toInt());hint=ProfileStore.defaultName(slot);setText(ProfileStore.getName(context,slot));background=bg(0xFF241D13.toInt());setPadding(dp(5),0,dp(5),0)}
