@@ -20,6 +20,7 @@ import kotlin.math.min
 class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private var panel: View? = null
+    private var reopenButton: Button? = null
     private var guide: GuideView? = null
     private var dragHandle: TextView? = null
     private var handleParams: WindowManager.LayoutParams? = null
@@ -108,26 +109,29 @@ class OverlayService : Service() {
         }
         box.addView(status)
 
-        fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fun control(parent: LinearLayout, label: String, action: () -> Unit) {
+        fun control(parent: LinearLayout, label: String, action: () -> Unit, translucent: Boolean = false) {
             parent.addView(Button(this).apply {
                 text = label
-                textSize = 12f
-                minWidth = dp(42)
-                setPadding(3, 0, 3, 0)
+                textSize = 14f
+                minWidth = dp(150)
+                setPadding(8, 5, 8, 5)
+                if (translucent) {
+                    setTextColor(Color.WHITE)
+                    setBackgroundColor(0x66505050)
+                    alpha = 0.78f
+                }
                 setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                bottomMargin = dp(5)
             })
         }
 
-        val sizeRow = row()
-        control(sizeRow, "الخط −") { lineWidth = max(1.5f, lineWidth - 1f); refresh() }
-        control(sizeRow, "الخط +") { lineWidth = min(16f, lineWidth + 1f); refresh() }
-        control(sizeRow, "الدوائر −") { circleRadius = max(3f, circleRadius - 1.5f); refresh() }
-        control(sizeRow, "الدوائر +") { circleRadius = min(28f, circleRadius + 1.5f); refresh() }
-        box.addView(sizeRow)
-
-        val actionRow = row()
-        control(actionRow, "إعادة") {
+        // كل أزرار التحكم مرتبة عموديًا، زر في كل سطر.
+        control(box, "الخط −") { lineWidth = max(1.5f, lineWidth - 1f); refresh() }
+        control(box, "الخط +") { lineWidth = min(16f, lineWidth + 1f); refresh() }
+        control(box, "الدوائر −") { circleRadius = max(3f, circleRadius - 1.5f); refresh() }
+        control(box, "الدوائر +") { circleRadius = min(28f, circleRadius + 1.5f); refresh() }
+        control(box, "إعادة") {
             originX = screenW * 0.5f
             originY = screenH * 0.52f
             lineWidth = 4f
@@ -135,8 +139,29 @@ class OverlayService : Service() {
             moveHandle()
             refresh()
         }
-        control(actionRow, "إغلاق") { stopSelf() }
-        box.addView(actionRow)
+        control(box, "إخفاء القائمة", {
+            val p = panel ?: return@control
+            try { wm.removeView(p) } catch (_: Exception) {}
+            panel = null
+            reopenButton = Button(this).apply {
+                text = "☰"
+                textSize = 20f
+                setTextColor(Color.WHITE)
+                setBackgroundColor(0x55303030)
+                alpha = 0.65f
+                setOnClickListener {
+                    val toggle = reopenButton
+                    toggle?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+                    reopenButton = null
+                    panel = box
+                    wm.addView(box, overlayParams().apply { x = dp(8); y = dp(80) })
+                }
+            }
+            wm.addView(reopenButton, overlayParams().apply {
+                width = dp(52); height = dp(52); x = dp(8); y = dp(80)
+            })
+        }, translucent = true)
+        control(box, "إغلاق") { stopSelf() }
 
         panel = box
         wm.addView(box, overlayParams().apply { x = dp(8); y = dp(80) })
@@ -202,6 +227,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        reopenButton?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         dragHandle?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         guide?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         panel = null
