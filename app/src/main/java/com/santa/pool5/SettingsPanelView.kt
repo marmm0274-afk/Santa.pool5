@@ -26,12 +26,19 @@ class SettingsPanelView(context:Context,private val settings:OverlaySettings,pri
     private fun addSlider(title:String,value:Float,minimum:Float,maximum:Float,step:Float=.1f,format:Int=1,set:(Float)->Unit){
         val box=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;background=bg(0xA91B180D.toInt(),0xFF4B3217.toInt());setPadding(dp(8),dp(5),dp(8),dp(5))}
         val head=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val valueLabel=label(String.format(java.util.Locale.US,"%.${format}f",value),13f)
-        head.addView(valueLabel,LinearLayout.LayoutParams(0,dp(34),1f));head.addView(label(title,13f),LinearLayout.LayoutParams(dp(145),dp(34)));box.addView(head)
+        var current=value.coerceIn(minimum,maximum)
+        val valueLabel=label(String.format(java.util.Locale.US,"%.${format}f",current),13f)
         val count=((maximum-minimum)/step).roundToInt().coerceAtLeast(1)
-        val seek=SeekBar(context).apply{max=count;progress=((value-minimum)/step).roundToInt().coerceIn(0,count);progressTintList=android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt());thumbTintList=android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt())}
+        val seek=SeekBar(context).apply{max=count;progress=((current-minimum)/step).roundToInt().coerceIn(0,count);progressTintList=android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt());thumbTintList=android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt())}
+        fun applyValue(v:Float,fromSeek:Boolean=false){current=(v.coerceIn(minimum,maximum)/step).roundToInt()*step;current=current.coerceIn(minimum,maximum);valueLabel.text=String.format(java.util.Locale.US,"%.${format}f",current);if(!fromSeek)seek.progress=((current-minimum)/step).roundToInt().coerceIn(0,count);set(current);listener.changed()}
+        val minus=button("−"){applyValue(current-step)}
+        val plus=button("+"){applyValue(current+step)}
+        head.addView(minus,LinearLayout.LayoutParams(dp(48),dp(42)).apply{marginEnd=dp(4)})
+        head.addView(valueLabel,LinearLayout.LayoutParams(0,dp(42),1f))
+        head.addView(plus,LinearLayout.LayoutParams(dp(48),dp(42)).apply{marginStart=dp(4)})
+        head.addView(label(title,13f),LinearLayout.LayoutParams(dp(132),dp(42)));box.addView(head)
         box.addView(seek);seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-            override fun onProgressChanged(s:SeekBar?,p:Int,user:Boolean){val v=minimum+p*step;valueLabel.text=String.format(java.util.Locale.US,"%.${format}f",v);if(user){set(v);listener.changed()}}
+            override fun onProgressChanged(s:SeekBar?,p:Int,user:Boolean){val v=minimum+p*step;current=v;valueLabel.text=String.format(java.util.Locale.US,"%.${format}f",v);if(user){set(v);listener.changed()}}
             override fun onStartTrackingTouch(s:SeekBar?){}
             override fun onStopTrackingTouch(s:SeekBar?){}
         });root.addView(box,params())
@@ -43,7 +50,7 @@ class SettingsPanelView(context:Context,private val settings:OverlaySettings,pri
     }
     private fun build(){
         val titleRow=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        titleRow.addView(button("×"){listener.close()},LinearLayout.LayoutParams(dp(42),dp(38)))
+        titleRow.addView(button("×"){listener.close()},LinearLayout.LayoutParams(dp(52),dp(48)))
         titleRow.addView(label("إعدادات الخطوط",19f).apply{gravity=Gravity.CENTER;setTextColor(0xFFFFC65C.toInt())},LinearLayout.LayoutParams(0,dp(42),1f))
         root.addView(titleRow,params())
         section("دقة الخطوط والدوائر")
