@@ -110,15 +110,12 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         if(profileName.isNotBlank()){paint.reset();paint.isAntiAlias=true;paint.color=alpha(settings.centerLineColor);paint.textSize=12f*density;c.drawText("$profileSlot · $profileName",frame.left,frame.top-8f*density,paint)}
     }
     private fun drawMain(c:Canvas){
-        for(i in aimEnds.indices)drawLine(c,mainAnchor,aimEnds[i],if(i==1||i==4)settings.centerLineColor else settings.sideLineColor)
-        // Two extra parallel center guides help judge the ball's exact travel lane.
-        val guideOffset=settings.circleRadiusPx*1.5f
-        val leftGuide=PointF(frame.centerX()-guideOffset,frame.top)
-        val rightGuide=PointF(frame.centerX()+guideOffset,frame.top)
-        val leftGuideEnd=PointF(frame.centerX()-guideOffset,frame.bottom)
-        val rightGuideEnd=PointF(frame.centerX()+guideOffset,frame.bottom)
-        drawLine(c,leftGuide,leftGuideEnd,settings.centerLineColor,settings.lineWidthPx*.8f)
-        drawLine(c,rightGuide,rightGuideEnd,settings.centerLineColor,settings.lineWidthPx*.8f)
+        // Exactly three parallel guides; the center handle moves all three together.
+        val spacing=max(settings.circleRadiusPx*2f,8f*density)
+        val x=mainAnchor.x
+        drawLine(c,PointF(x-spacing,frame.top),PointF(x-spacing,frame.bottom),settings.sideLineColor)
+        drawLine(c,PointF(x,frame.top),PointF(x,frame.bottom),settings.centerLineColor)
+        drawLine(c,PointF(x+spacing,frame.top),PointF(x+spacing,frame.bottom),settings.sideLineColor)
         drawCircle(c,mainAnchor,settings.centerLineColor,settings.circleRadiusPx+2f)
     }
     private fun drawQ(c:Canvas){qSegments.forEach{drawLine(c,it.start,it.end,settings.centerLineColor);drawCircle(c,it.start,settings.circleColor,settings.circleRadiusPx*.45f,true);drawCircle(c,it.end,settings.circleColor)};val a=qStart;val b=qEnd;if(a!=null&&b!=null)drawLine(c,a,b,settings.centerLineColor)}
