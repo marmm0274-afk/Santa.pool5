@@ -62,7 +62,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     }
     private fun createCanvas(){val v=OverlayCanvasView(this,settings);canvas=v;v.onGeometryChanged={scheduleSettingsSave()};val p=params(-1,-1);p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;canvasParams=p;wm.addView(v,p)}
     private fun button(text:String)=TextView(this).apply{textViewStyle(text)}
-    private fun TextView.textViewStyle(text:String){this.text=text;textSize=14f;gravity=Gravity.CENTER;setTextColor(0xFFFFD18A.toInt());background=bg(0xE9161209.toInt(),0xFFFF861F.toInt(),8);isClickable=true;isFocusable=false}
+    private fun TextView.textViewStyle(text:String){this.text=text;textSize=14f;gravity=Gravity.CENTER;setTextColor(0xFFFFD18A.toInt());background=bg(0xE9161209.toInt(),0xFFFF861F.toInt(),8);isClickable=true;isFocusable=true;minHeight=dp(46f);minWidth=dp(48f)}
     private fun addTool(bar:LinearLayout,text:String,height:Int=38,action:()->Unit):TextView{val v=button(text);bar.addView(v,LinearLayout.LayoutParams(dp(48f),dp(height.toFloat())).apply{bottomMargin=dp(4f)});v.setOnClickListener{action()};return v}
     private fun createToolbar(){
         val bar=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(4f),dp(6f),dp(4f),dp(6f));background=bg(0xEA17120B.toInt(),0xFFFF861F.toInt(),12)}
@@ -85,13 +85,9 @@ class OverlayService:Service(),SettingsPanelView.Listener{
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(8f),dp(7f),dp(8f),dp(7f));background=bg(0xE9161209.toInt(),0xFFFF861F.toInt(),12)}
         panel.addView(TextView(this).apply{text="التحريك الدقيق";textSize=14f;gravity=Gravity.CENTER;setTextColor(0xFFFFB33B.toInt())},LinearLayout.LayoutParams(-1,dp(28f)))
         val grid=android.widget.GridLayout(this).apply{columnCount=3;rowCount=2;setPadding(dp(2f),dp(2f),dp(2f),dp(2f))}
-        fun cell(s:String,dx:Float,dy:Float){val v=button(s);grid.addView(v,android.widget.GridLayout.LayoutParams().apply{width=dp(42f);height=dp(40f);setMargins(dp(2f),dp(2f),dp(2f),dp(2f))});v.setOnTouchListener{_,e->when(e.actionMasked){MotionEvent.ACTION_DOWN->{startNudge(dx,dy);true};MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{stopNudge();true};else->true}}}
+        fun cell(s:String,dx:Float,dy:Float){val v=button(s);grid.addView(v,android.widget.GridLayout.LayoutParams().apply{width=dp(54f);height=dp(52f);setMargins(dp(3f),dp(3f),dp(3f),dp(3f))});v.setOnTouchListener{_,e->when(e.actionMasked){MotionEvent.ACTION_DOWN->{startNudge(dx,dy);true};MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{stopNudge();true};else->true}}}
         cell("↑",0f,-1f);cell("←",-1f,0f);cell("↓",0f,1f);cell("→",1f,0f)
         panel.addView(grid,LinearLayout.LayoutParams(-2,-2))
-        val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
-        actions.addView(button("إعادة الضبط").apply{setOnClickListener{canvas?.resetMainAnchor()}},LinearLayout.LayoutParams(-2,dp(38f)).apply{marginEnd=dp(4f)})
-        actions.addView(button("إغلاق").apply{setOnClickListener{canvas?.setLinesMovable(false);panel.visibility=View.GONE;refreshButtons()}},LinearLayout.LayoutParams(-2,dp(38f)))
-        panel.addView(actions,LinearLayout.LayoutParams(-1,dp(42f)))
         nudgePad=panel;val p=params(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL);p.y=dp(80f);wm.addView(panel,p);panel.visibility=View.GONE
     }
     private fun startNudge(dx:Float,dy:Float){stopNudge();nudgeStartedAt=System.currentTimeMillis();val r=object:Runnable{override fun run(){canvas?.nudgeActivePoint(dp(dx).toFloat(),dp(dy).toFloat());handler.postDelayed(this,if(System.currentTimeMillis()-nudgeStartedAt<500)180 else 120)}};nudgeRepeater=r;handler.post(r)}
@@ -118,7 +114,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     }
     private fun remove(v:View){try{wm.removeView(v)}catch(_:Exception){}}
     override fun changed(){settings.normalize();canvas?.setSettings(settings);applyToolbarScale();applyToolbarPosition();scheduleSettingsSave()}
-    override fun close(){settingsPanel?.let{remove(it)};settingsPanel=null;settings.save(this);toggleMode(modeBeforeSettings)}
+    override fun close(){settingsPanel?.let{it.clearFocus();remove(it)};settingsPanel=null;settings.save(this);toggleMode(modeBeforeSettings)}
     override fun reset(){settings.copyFrom(OverlaySettings());canvas?.setSettings(settings);canvas?.clearDrawings();changed()}
     override fun clear(){canvas?.clearDrawings()}
     override fun hideMain(){mainVisible=!mainVisible;if(mainVisible)canvas?.showMainInterface()else canvas?.hideMainInterface()}
