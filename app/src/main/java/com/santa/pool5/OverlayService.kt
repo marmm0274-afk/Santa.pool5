@@ -34,7 +34,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private var settingsSaver:Runnable?=null
     private var nudgeRepeater:Runnable?=null
     private var nudgeStartedAt=0L
-    private var overlayCollapsed=false
+    private var overlayCollapsed=false\n    private var toolbarHidden=false
     private var mainVisible=true
     private var modeBeforeSettings=OverlayCanvasView.Mode.MAIN
     private var lastDrawingMode=OverlayCanvasView.Mode.MAIN
@@ -66,18 +66,15 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private fun addTool(bar:LinearLayout,text:String,height:Int=38,action:()->Unit):TextView{val v=button(text);bar.addView(v,LinearLayout.LayoutParams(dp(48f),dp(height.toFloat())).apply{bottomMargin=dp(4f)});v.setOnClickListener{action()};return v}
     private fun createToolbar(){
         val bar=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(4f),dp(6f),dp(4f),dp(6f));background=bg(0xEA17120B.toInt(),0xFFFF861F.toInt(),12)}
-        val grip=TextView(this).apply{text="✥";textSize=13f;gravity=Gravity.CENTER;setTextColor(0xFFFFB33B.toInt())};bar.addView(grip,LinearLayout.LayoutParams(dp(48f),dp(23f)))
-        mainButton=addTool(bar,"M"){toggleMode(OverlayCanvasView.Mode.MAIN)}
-        qButton=addTool(bar,"Q"){toggleMode(OverlayCanvasView.Mode.FREE_Q)}
-        bankButton=addTool(bar,"N"){settings.bounceCount=1;toggleMode(OverlayCanvasView.Mode.BANK)}
-        nButton=addTool(bar,"N+"){settings.bounceCount=(settings.bounceCount+1).coerceAtMost(3);canvas?.refreshBankRebounds();settings.save(this);Toast.makeText(this,"عدد الارتدادات: ${settings.bounceCount}",Toast.LENGTH_SHORT).show()}
-        extraButton=addTool(bar,"✥"){if(canvas?.getMode()==OverlayCanvasView.Mode.BANK)canvas?.startBankExtraLine()else canvas?.startExtraLine()}
-        undoButton=addTool(bar,"↶"){if(canvas?.getMode()==OverlayCanvasView.Mode.BANK)canvas?.undoLastBankLine()else canvas?.undoLastQLine()}
-        addTool(bar,"⌫"){canvas?.clearDrawings()}
-        addTool(bar,"□"){hideMain()}
-        addTool(bar,"↕"){toggleNudgePad()}
-        addTool(bar,"◎"){if(canvas?.getMode()==OverlayCanvasView.Mode.PASS_THROUGH)toggleMode(lastDrawingMode)else toggleMode(OverlayCanvasView.Mode.PASS_THROUGH)}
+        // Compact vertical toolbar matching the supplied reference: settings first.
+        val grip=TextView(this).apply{text="⋮";textSize=13f;gravity=Gravity.CENTER;setTextColor(0xFFFFB33B.toInt())};bar.addView(grip,LinearLayout.LayoutParams(dp(48f),dp(18f)))
         addTool(bar,"⚙"){toggleSettings()}
+        addTool(bar,"✥"){toggleNudgePad()}
+        addTool(bar,"N"){} // reserved for the next feature
+        addTool(bar,"F"){canvas?.toggleLinesMovable();refreshButtons()}
+        addTool(bar,"Q"){} // reserved for the next feature
+        addTool(bar,"☒"){canvas?.hideAimingLines();refreshButtons()}
+        addTool(bar,"○"){toggleToolbarVisibility()}
         addTool(bar,"×",34){toggleOverlayCollapsed()}
         toolbar=bar
         val g=if(settings.toolbarRight)Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.LEFT or Gravity.CENTER_VERTICAL
@@ -98,6 +95,7 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private fun startNudge(dx:Float,dy:Float){stopNudge();nudgeStartedAt=System.currentTimeMillis();val r=object:Runnable{override fun run(){canvas?.nudgeActivePoint(dp(dx).toFloat(),dp(dy).toFloat());handler.postDelayed(this,if(System.currentTimeMillis()-nudgeStartedAt<350)220 else 70)}};nudgeRepeater=r;handler.post(r)}
     private fun stopNudge(){nudgeRepeater?.let{handler.removeCallbacks(it)};nudgeRepeater=null}
     private fun toggleNudgePad(){nudgePad?.visibility=if(nudgePad?.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
+    private fun toggleToolbarVisibility(){toolbarHidden=!toolbarHidden;toolbar?.visibility=if(toolbarHidden)View.GONE else View.VISIBLE}
     private fun toggleMode(m:OverlayCanvasView.Mode){if(m!=OverlayCanvasView.Mode.PASS_THROUGH)lastDrawingMode=m;canvas?.setMode(m);val p=canvasParams?:return;if(m==OverlayCanvasView.Mode.PASS_THROUGH)p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags=p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv();try{wm.updateViewLayout(canvas,p)}catch(_:Exception){};refreshButtons()}
     private fun refreshButtons(){val m=canvas?.getMode();val on=0xFFFFB33B.toInt();val off=0xFFFFD18A.toInt();mainButton?.setTextColor(if(m==OverlayCanvasView.Mode.MAIN)on else off);qButton?.setTextColor(if(m==OverlayCanvasView.Mode.FREE_Q)on else off);bankButton?.setTextColor(if(m==OverlayCanvasView.Mode.BANK)on else off)}
     private fun toggleSettings(){if(settingsPanel!=null){close();return};modeBeforeSettings=canvas?.getMode()?:OverlayCanvasView.Mode.MAIN;val panel=SettingsPanelView(this,settings,this);settingsPanel=panel
