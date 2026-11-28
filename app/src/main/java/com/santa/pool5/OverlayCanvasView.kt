@@ -122,11 +122,15 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
             if(length<1f)return
             val nx=-dy/length
             val ny=dx/length
-            val a=PointF(from.x+shiftX,from.y+shiftY)
+            // Pocket-side origins stay fixed. The center handle shifts the
+            // far ends of every guide, changing the aim while preserving anchors.
+            val a=PointF(from.x,from.y)
             val b=PointF(to.x+shiftX,to.y+shiftY)
             for(offset in floatArrayOf(-spacing,0f,spacing)){
                 val color=if(offset==0f)settings.centerLineColor else settings.sideLineColor
-                drawLine(c,PointF(a.x+nx*offset,a.y+ny*offset),PointF(b.x+nx*offset,b.y+ny*offset),color)
+                val start=PointF(a.x+nx*offset,a.y+ny*offset)
+                val end=PointF(b.x+nx*offset,b.y+ny*offset)
+                drawLine(c,start,end,color)
             }
         }
         c.save()
