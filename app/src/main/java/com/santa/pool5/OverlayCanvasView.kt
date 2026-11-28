@@ -94,7 +94,18 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         }
         if(profileName.isNotBlank()){paint.reset();paint.isAntiAlias=true;paint.color=alpha(settings.centerLineColor);paint.textSize=12f*density;c.drawText("$profileSlot · $profileName",frame.left,frame.top-8f*density,paint)}
     }
-    private fun drawMain(c:Canvas){for(i in aimEnds.indices)drawLine(c,mainAnchor,aimEnds[i],if(i==1||i==4)settings.centerLineColor else settings.sideLineColor);drawCircle(c,mainAnchor,settings.centerLineColor,settings.circleRadiusPx+2f)}
+    private fun drawMain(c:Canvas){
+        for(i in aimEnds.indices)drawLine(c,mainAnchor,aimEnds[i],if(i==1||i==4)settings.centerLineColor else settings.sideLineColor)
+        // Two extra parallel center guides help judge the ball's exact travel lane.
+        val guideOffset=settings.circleRadiusPx*1.5f
+        val leftGuide=PointF(frame.centerX()-guideOffset,frame.top)
+        val rightGuide=PointF(frame.centerX()+guideOffset,frame.top)
+        val leftGuideEnd=PointF(frame.centerX()-guideOffset,frame.bottom)
+        val rightGuideEnd=PointF(frame.centerX()+guideOffset,frame.bottom)
+        drawLine(c,leftGuide,leftGuideEnd,settings.centerLineColor,settings.lineWidthPx*.8f)
+        drawLine(c,rightGuide,rightGuideEnd,settings.centerLineColor,settings.lineWidthPx*.8f)
+        drawCircle(c,mainAnchor,settings.centerLineColor,settings.circleRadiusPx+2f)
+    }
     private fun drawQ(c:Canvas){qSegments.forEach{drawLine(c,it.start,it.end,settings.centerLineColor);drawCircle(c,it.start,settings.circleColor,settings.circleRadiusPx*.45f,true);drawCircle(c,it.end,settings.circleColor)};val a=qStart;val b=qEnd;if(a!=null&&b!=null)drawLine(c,a,b,settings.centerLineColor)}
     private fun drawBank(c:Canvas){
         for(i in 0 until bankPath.size-1)drawLine(c,bankPath[i],bankPath[i+1],settings.sideLineColor)
@@ -106,9 +117,16 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         val p=PointF(e.x,e.y)
         when(mode){
             Mode.MAIN->when(e.actionMasked){
-                MotionEvent.ACTION_DOWN->{activeSource=findSource(p);return true}
-                MotionEvent.ACTION_MOVE->{if(activeSource>=0)aimEnds[activeSource].set(p.x,p.y)else mainAnchor.set(p.x,p.y)}
-                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{settings.mainAnchorX=mainAnchor.x;settings.mainAnchorY=mainAnchor.y;onGeometryChanged?.invoke();activeSource=-1}
+                MotionEvent.ACTION_DOWN->{
+                    // Only the center aiming circle is draggable. The six pocket markers stay fixed.
+                    activeSource=if(dist2(p,mainAnchor)<=settings.circleRadiusPx.pow(2)*16f)1 else -1
+                    return true
+                }
+                MotionEvent.ACTION_MOVE->{if(activeSource==1)mainAnchor.set(p.x.coerceIn(frame.left,frame.right),p.y.coerceIn(frame.top,frame.bottom))}
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
+                    if(activeSource==1){settings.mainAnchorX=mainAnchor.x;settings.mainAnchorY=mainAnchor.y;onGeometryChanged?.invoke()}
+                    activeSource=-1
+                }
             }
             Mode.FREE_Q->when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{qStart=PointF(p.x,p.y);qEnd=PointF(p.x,p.y);qMoved=false}
