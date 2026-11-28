@@ -22,6 +22,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
     private var aimingLinesVisible=true
     private var linesMovable=true
     private var activeSource=-1
+    private var selectedSource=-1
     private var qStart:PointF?=null
     private var qEnd:PointF?=null
     private var qMoved=false
@@ -62,7 +63,14 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
     fun undoLastBankLine():Boolean{if(bankExtraSegments.isNotEmpty())bankExtraSegments.removeAt(bankExtraSegments.lastIndex)else if(bankPath.isNotEmpty())clearBankInternal()else return false;invalidate();return true}
     fun nudgeActivePoint(dx:Float,dy:Float):Boolean{
         when(mode){
-            Mode.MAIN->{mainAnchor.offset(dx,dy);mainAnchor.x=mainAnchor.x.coerceIn(frame.left,frame.right);mainAnchor.y=mainAnchor.y.coerceIn(frame.top,frame.bottom)}
+            Mode.MAIN->{
+                if(selectedSource in 0..5){
+                    val point=aimEnds[selectedSource];point.offset(dx,dy)
+                    point.x=point.x.coerceIn(frame.left,frame.right);point.y=point.y.coerceIn(frame.top,frame.bottom)
+                }else{
+                    mainAnchor.offset(dx,dy);mainAnchor.x=mainAnchor.x.coerceIn(frame.left,frame.right);mainAnchor.y=mainAnchor.y.coerceIn(frame.top,frame.bottom)
+                }
+            }
             Mode.FREE_Q->{val s=qSegments.lastOrNull()?:return false;s.end.offset(dx,dy)}
             Mode.BANK->{val p=bankAim?:return false;p.offset(dx,dy);rebuildBankPath(bankStart,p)}
             else->return false
@@ -99,6 +107,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         if(profileName.isNotBlank()){paint.reset();paint.isAntiAlias=true;paint.color=alpha(settings.centerLineColor);paint.textSize=12f*density;c.drawText("$profileSlot · $profileName",frame.left,frame.top-8f*density,paint)}
     }
     private fun drawMain(c:Canvas){
+        if(!aimingLinesVisible)return
         for(i in aimEnds.indices)drawLine(c,mainAnchor,aimEnds[i],if(i==1||i==4)settings.centerLineColor else settings.sideLineColor)
         // Two extra parallel center guides help judge the ball's exact travel lane.
         val guideOffset=settings.circleRadiusPx*1.5f
@@ -124,11 +133,12 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
                 MotionEvent.ACTION_DOWN->{
                     // Only the center aiming circle is draggable. The six pocket markers stay fixed.
                     activeSource=if(linesMovable)findSource(p) else -1
-                    if(activeSource<0&&dist2(p,mainAnchor)<=settings.circleRadiusPx.pow(2)*16f)activeSource=6
+                    if(linesMovable&&activeSource<0&&dist2(p,mainAnchor)<=settings.circleRadiusPx.pow(2)*16f)activeSource=6
                     return true
                 }
                 MotionEvent.ACTION_MOVE->{if(activeSource in 0..5)aimEnds[activeSource].set(p.x.coerceIn(frame.left,frame.right),p.y.coerceIn(frame.top,frame.bottom)) else if(activeSource==6)mainAnchor.set(p.x.coerceIn(frame.left,frame.right),p.y.coerceIn(frame.top,frame.bottom))}
                 MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
+                    if(activeSource in 0..5)selectedSource=activeSource
                     if(activeSource==6){settings.mainAnchorX=mainAnchor.x;settings.mainAnchorY=mainAnchor.y;onGeometryChanged?.invoke()}
                     activeSource=-1
                 }
