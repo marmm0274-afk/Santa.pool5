@@ -120,9 +120,9 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
             if(length<1f)return
             val nx=-dy/length
             val ny=dx/length
-            // Pocket-side origins stay fixed. The center handle shifts the
-            // far ends of every guide, changing the aim while preserving anchors.
-            val a=PointF(from.x,from.y)
+            // Move both ends of every guide by the same center-handle offset.
+            // The six pocket markers themselves remain anchored to the frame.
+            val a=PointF(from.x+shiftX,from.y+shiftY)
             val b=PointF(to.x+shiftX,to.y+shiftY)
             for(offset in floatArrayOf(-spacing,0f,spacing)){
                 val color=if(offset==0f)settings.centerLineColor else settings.sideLineColor
