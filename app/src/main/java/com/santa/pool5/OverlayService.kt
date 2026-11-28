@@ -35,6 +35,7 @@ class OverlayService : Service() {
     private var lineMoveMode = false
     private var tableEditMode = false
     private var rightButtons = true
+    private var linesVisible = true
     private var lineColors = intArrayOf(0xFF00E5FF.toInt(), 0xFFFF00D4.toInt(), 0xFF4285F4.toInt(), 0xFF00E600.toInt())
     private val corners = arrayOf(floatArrayOf(0f,0f),floatArrayOf(0f,0f),floatArrayOf(0f,0f),floatArrayOf(0f,0f))
     private val lineEnds = Array(6) { floatArrayOf(0f,0f) }
@@ -88,10 +89,10 @@ class OverlayService : Service() {
             setTextColor(0xFFFFB33B.toInt())
         }
         side.addView(title, LinearLayout.LayoutParams(dp(44), dp(22)))
-        listOf("A", "B", "C", "D", "E", "F").forEach { letter ->
+        listOf("Q", "N", "↔", "↕", "↶", "×").forEachIndexed { index, letter ->
             val b = makeButton(letter, 39)
             side.addView(b)
-            b.setOnClickListener { /* وظائف الحروف ستحدد لاحقاً */ }
+            b.setOnClickListener { runQuickAction(index) }
         }
         val settings = makeButton("⚙", 42); side.addView(settings)
         val hide = makeButton("إخفاء", 38); side.addView(hide)
@@ -157,6 +158,25 @@ class OverlayService : Service() {
         colorRow(content, "الخط الأوسط", 1)
         colorRow(content, "الخطوط الإضافية", 2)
         colorRow(content, "دوائر الأطراف", 3)
+
+        section(content, "الحفظ والاسترجاع")
+        val profiles = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        (1..3).forEach { slot ->
+            val save = outlineButton("حفظ " + slot)
+            val load = outlineButton("فتح " + slot)
+            profiles.addView(save, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+            profiles.addView(load, LinearLayout.LayoutParams(0, dp(42), 1f))
+            save.setOnClickListener { saveProfile(slot) }; load.setOnClickListener { loadProfile(slot) }
+        }
+        content.addView(profiles, rowParams())
+        section(content, "تحريك دقيق")
+        val nudge = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        listOf("←", "↑", "↓", "→").forEachIndexed { index, symbol ->
+            val move = outlineButton(symbol)
+            nudge.addView(move, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(3) })
+            move.setOnClickListener { nudgeAll(index) }
+        }
+        content.addView(nudge, rowParams())
 
         section(content, "أوضاع التحريك")
         val tableToggle = CheckBox(this).apply {
@@ -301,6 +321,50 @@ class OverlayService : Service() {
         parent.addView(row,rowParams())
     }
 
+    private fun runQuickAction(action: Int) {
+        when (action) {
+            0 -> { linesVisible = true; syncLineEnds() }
+            1 -> { linesVisible = true; for (pt in lineEnds) pt[0] = 2f * originX - pt[0] }
+            2 -> { linesVisible = true; for (pt in lineEnds) pt[1] = 2f * originY - pt[1] }
+            3 -> linesVisible = !linesVisible
+            4 -> { resetTable(); linesVisible = true }
+            5 -> { lineEnds.forEach { it[0] = originX; it[1] = originY }; linesVisible = false }
+        }
+        updateHandlePositions(); refreshGuide()
+    }
+
+    private fun saveProfile(slot: Int) {
+        val e = getSharedPreferences("santa_profiles", MODE_PRIVATE).edit()
+        e.putFloat("ox" + slot, originX).putFloat("oy" + slot, originY)
+        e.putFloat("lw" + slot, lineWidth).putFloat("cr" + slot, circleRadius)
+        for (i in corners.indices) { e.putFloat("cx" + slot + "_" + i, corners[i][0]); e.putFloat("cy" + slot + "_" + i, corners[i][1]) }
+        for (i in lineEnds.indices) { e.putFloat("lx" + slot + "_" + i, lineEnds[i][0]); e.putFloat("ly" + slot + "_" + i, lineEnds[i][1]) }
+        for (i in lineColors.indices) e.putInt("color" + slot + "_" + i, lineColors[i])
+        e.putBoolean("visible" + slot, linesVisible).apply()
+    }
+
+    private fun loadProfile(slot: Int) {
+        val p = getSharedPreferences("santa_profiles", MODE_PRIVATE)
+        if (!p.contains("ox" + slot)) return
+        originX = p.getFloat("ox" + slot, originX); originY = p.getFloat("oy" + slot, originY)
+        lineWidth = p.getFloat("lw" + slot, lineWidth); circleRadius = p.getFloat("cr" + slot, circleRadius)
+        for (i in corners.indices) { corners[i][0] = p.getFloat("cx" + slot + "_" + i, corners[i][0]); corners[i][1] = p.getFloat("cy" + slot + "_" + i, corners[i][1]) }
+        for (i in lineEnds.indices) { lineEnds[i][0] = p.getFloat("lx" + slot + "_" + i, lineEnds[i][0]); lineEnds[i][1] = p.getFloat("ly" + slot + "_" + i, lineEnds[i][1]) }
+        for (i in lineColors.indices) lineColors[i] = p.getInt("color" + slot + "_" + i, lineColors[i])
+        linesVisible = p.getBoolean("visible" + slot, true)
+        updateHandlePositions(); refreshGuide()
+    }
+
+    private fun nudgeAll(direction: Int) {
+        val step = dp(2).toFloat()
+        val dx = if (direction == 0) -step else if (direction == 3) step else 0f
+        val dy = if (direction == 1) -step else if (direction == 2) step else 0f
+        originX += dx; originY += dy
+        lineEnds.forEach { it[0] += dx; it[1] += dy }
+        corners.forEach { it[0] += dx; it[1] += dy }
+        updateHandlePositions(); refreshGuide()
+    }
+
     private fun syncLineEnds() {
         val topY=(corners[0][1]+corners[1][1])/2f; val bottomY=(corners[2][1]+corners[3][1])/2f
         val leftX=(corners[0][0]+corners[3][0])/2f; val rightX=(corners[1][0]+corners[2][0])/2f; val midX=(leftX+rightX)/2f
@@ -354,8 +418,10 @@ class OverlayService : Service() {
             super.onDraw(canvas); line.strokeWidth=lineWidth; pocket.strokeWidth=max(2f,lineWidth*.65f); center.strokeWidth=max(2f,lineWidth*.7f)
             val path=android.graphics.Path().apply{moveTo(corners[0][0],corners[0][1]);lineTo(corners[1][0],corners[1][1]);lineTo(corners[2][0],corners[2][1]);lineTo(corners[3][0],corners[3][1]);close()}
             canvas.drawPath(path,frame)
-            for(i in lineEnds.indices){line.color=lineColors[if(i==1||i==4)1 else 0];canvas.drawLine(originX,originY,lineEnds[i][0],lineEnds[i][1],line);pocket.color=lineColors[3];canvas.drawCircle(lineEnds[i][0],lineEnds[i][1],circleRadius,pocket)}
-            center.color=lineColors[1];canvas.drawCircle(originX,originY,circleRadius+4f,center)
+            if (linesVisible) {
+                for(i in lineEnds.indices){line.color=lineColors[if(i==1||i==4)1 else 0];canvas.drawLine(originX,originY,lineEnds[i][0],lineEnds[i][1],line);pocket.color=lineColors[3];canvas.drawCircle(lineEnds[i][0],lineEnds[i][1],circleRadius,pocket)}
+                center.color=lineColors[1];canvas.drawCircle(originX,originY,circleRadius+4f,center)
+            }
         }
     }
     override fun onDestroy(){
