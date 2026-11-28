@@ -31,6 +31,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
     private val minGesturePx=5f*density
     private var profileName=""
     private var profileSlot=1
+    var onGeometryChanged:(()->Unit)?=null
     init{isClickable=true;setLayerType(LAYER_TYPE_HARDWARE,null)}
     fun setSettings(value:OverlaySettings){settings=value;updateGeometry(width,height);invalidate()}
     fun getMode()=mode
@@ -61,7 +62,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
             Mode.FREE_Q->{val s=qSegments.lastOrNull()?:return false;s.end.offset(dx,dy)}
             Mode.BANK->{val p=bankAim?:return false;p.offset(dx,dy);rebuildBankPath(bankStart,p)}
             else->return false
-        };invalidate();return true
+        };settings.mainAnchorX=mainAnchor.x;settings.mainAnchorY=mainAnchor.y;onGeometryChanged?.invoke();invalidate();return true
     }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){super.onSizeChanged(w,h,oldw,oldh);updateGeometry(w,h)}
     private fun updateGeometry(w:Int,h:Int){
@@ -71,7 +72,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
         frame.set(l,t,max(l+1f,r),max(t+1f,b))
         val xs=floatArrayOf(frame.left,frame.centerX(),frame.right)
         for(i in 0..2){aimEnds[i].set(xs[i],frame.top);aimEnds[i+3].set(xs[i],frame.bottom)}
-        if(!anchorReady){mainAnchor.set(frame.centerX(),frame.centerY());anchorReady=true}
+        if(!anchorReady){val ax=settings.mainAnchorX;val ay=settings.mainAnchorY;if(ax>0f&&ay>0f){mainAnchor.set(ax.coerceIn(frame.left,frame.right),ay.coerceIn(frame.top,frame.bottom))}else mainAnchor.set(frame.centerX(),frame.centerY());anchorReady=true}
     }
     private fun alpha(color:Int)=Color.argb((Color.alpha(color)*settings.opacity).roundToInt().coerceIn(0,255),Color.red(color),Color.green(color),Color.blue(color))
     private fun drawLine(c:Canvas,a:PointF,b:PointF,color:Int,width:Float=settings.lineWidthPx){
@@ -107,7 +108,7 @@ class OverlayCanvasView(context:Context,private var settings:OverlaySettings):Vi
             Mode.MAIN->when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{activeSource=findSource(p);return true}
                 MotionEvent.ACTION_MOVE->{if(activeSource>=0)aimEnds[activeSource].set(p.x,p.y)else mainAnchor.set(p.x,p.y)}
-                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{activeSource=-1}
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{settings.mainAnchorX=mainAnchor.x;settings.mainAnchorY=mainAnchor.y;onGeometryChanged?.invoke();activeSource=-1}
             }
             Mode.FREE_Q->when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{qStart=PointF(p.x,p.y);qEnd=PointF(p.x,p.y);qMoved=false}
