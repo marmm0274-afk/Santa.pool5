@@ -25,6 +25,7 @@ class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private var panel: View? = null
     private var reopenButton: Button? = null
+    private var hiddenPanel: View? = null
     private var guide: GuideView? = null
     private var screenW = 0
     private var screenH = 0
@@ -75,7 +76,7 @@ class OverlayService : Service() {
             setTextColor(0xFFFFD18A.toInt())
             background = bg(0xE91A140D.toInt(), 0xFFFF861F.toInt(), 9)
             isClickable = true; isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(dp(54), dp(height)).apply { bottomMargin = dp(5) }
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(height)).apply { bottomMargin = dp(5) }
         }
         val side = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
@@ -86,7 +87,7 @@ class OverlayService : Service() {
             text = "SANTA"; textSize = 11f; gravity = Gravity.CENTER
             setTextColor(0xFFFFB33B.toInt())
         }
-        side.addView(title, LinearLayout.LayoutParams(dp(54), dp(25)))
+        side.addView(title, LinearLayout.LayoutParams(dp(44), dp(22)))
         listOf("A", "B", "C", "D", "E", "F").forEach { letter ->
             val b = makeButton(letter, 39)
             side.addView(b)
@@ -96,7 +97,7 @@ class OverlayService : Service() {
         val hide = makeButton("إخفاء", 38); side.addView(hide)
         panel = side
         val sideParams = overlayParams().apply {
-            width = dp(66); height = WindowManager.LayoutParams.WRAP_CONTENT
+            width = dp(54); height = WindowManager.LayoutParams.WRAP_CONTENT
             gravity = Gravity.CENTER_VERTICAL or Gravity.END; x = dp(7)
         }
         wm.addView(side, sideParams)
@@ -106,6 +107,7 @@ class OverlayService : Service() {
     }
 
     private fun hideSideMenu() {
+        hiddenPanel = panel
         panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         panel = null
         if (reopenButton == null) {
@@ -121,7 +123,10 @@ class OverlayService : Service() {
             reopenButton?.setOnClickListener {
                 try { reopenButton?.let { v -> wm.removeView(v) } } catch (_: Exception) {}
                 reopenButton = null
-                showOverlay()
+                hiddenPanel?.let { v ->
+                    val p = overlayParams().apply { width = dp(54); height = WindowManager.LayoutParams.WRAP_CONTENT; gravity = Gravity.CENTER_VERTICAL or Gravity.END; x = dp(5) }
+                    try { wm.addView(v, p); panel = v; hiddenPanel = null } catch (_: Exception) {}
+                }
             }
         }
     }
@@ -181,8 +186,8 @@ class OverlayService : Service() {
         val close = orangeButton("إغلاق")
         content.addView(close, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         val p = overlayParams().apply {
-            width = min(dp(310), (screenW * .82f).toInt())
-            height = min((screenH * .72f).toInt(), dp(560))
+            width = min(dp(270), (screenW * .72f).toInt())
+            height = min((screenH * .80f).toInt(), dp(540))
             gravity = Gravity.CENTER
         }
         wm.addView(scroll, p)
@@ -277,7 +282,8 @@ class OverlayService : Service() {
                     MotionEvent.ACTION_DOWN -> true
                     MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP -> {
                         val x=event.rawX.coerceIn(0f,screenW.toFloat()); val y=event.rawY.coerceIn(0f,screenH.toFloat())
-                        if(index<4 && tableEditMode) {
+                        if(index in 4..9 && lineMoveMode) { lineEnds[index-4][0]=x; lineEnds[index-4][1]=y }
+                        else if(index<4 && tableEditMode) {
                             when(index){
                                 0->{corners[0][0]=x;corners[3][0]=x;corners[0][1]=y;corners[1][1]=y}
                                 1->{corners[1][0]=x;corners[2][0]=x;corners[0][1]=y;corners[1][1]=y}
@@ -302,7 +308,7 @@ class OverlayService : Service() {
             try{wm.updateViewLayout(handles[i],p)}catch(_:Exception){}
         }
     }
-    private fun updateHandleModes(){handles.forEachIndexed{i,h->h.visibility=when{ i<4&&tableEditMode->View.VISIBLE;i==10&&lineMoveMode->View.VISIBLE;else->View.GONE }}}
+    private fun updateHandleModes(){handles.forEachIndexed{i,h->h.visibility=when{ i<4&&tableEditMode->View.VISIBLE;i in 4..9&&lineMoveMode->View.VISIBLE;i==10&&lineMoveMode->View.VISIBLE;else->View.GONE }}}
     private fun refreshGuide(){guide?.invalidate()}
     private inner class GuideView:View(this@OverlayService){
         private val line=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE;strokeCap=Paint.Cap.ROUND;style=Paint.Style.STROKE}
