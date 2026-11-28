@@ -63,7 +63,13 @@ class OverlayService:Service(),SettingsPanelView.Listener{
     private fun createCanvas(){val v=OverlayCanvasView(this,settings);canvas=v;v.onGeometryChanged={scheduleSettingsSave()};val p=params(-1,-1);p.flags=p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;canvasParams=p;wm.addView(v,p)}
     private fun button(text:String)=TextView(this).apply{textViewStyle(text)}
     private fun TextView.textViewStyle(text:String){this.text=text;textSize=14f;gravity=Gravity.CENTER;setTextColor(0xFFFFD18A.toInt());background=bg(0xE9161209.toInt(),0xFFFF861F.toInt(),8);isClickable=true;isFocusable=true;minHeight=dp(46f);minWidth=dp(48f)}
-    private fun addTool(bar:LinearLayout,text:String,height:Int=38,action:()->Unit):TextView{val v=button(text);bar.addView(v,LinearLayout.LayoutParams(dp(48f),dp(height.toFloat())).apply{bottomMargin=dp(4f)});v.setOnClickListener{action()};return v}
+    private fun addTool(bar:LinearLayout,text:String,height:Int=38,action:()->Unit):TextView{
+        val v=button(text)
+        v.isHapticFeedbackEnabled=false
+        v.setOnClickListener{action()}
+        bar.addView(v,LinearLayout.LayoutParams(dp(48f),dp(height.toFloat())).apply{bottomMargin=dp(4f)})
+        return v
+    }
     private fun createToolbar(){
         val bar=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(4f),dp(6f),dp(4f),dp(6f));background=bg(0xEA17120B.toInt(),0xFFFF861F.toInt(),12)}
         // Compact vertical toolbar matching the supplied reference: settings first.
@@ -79,7 +85,13 @@ class OverlayService:Service(),SettingsPanelView.Listener{
         applyToolbarScale()
 
     }
-    private fun applyToolbarScale(){val s=settings.toolbarScale.coerceIn(.55f,1.35f);toolbar?.scaleX=s;toolbar?.scaleY=s;toolbarParams?.let{it.width=dp(58f*s);try{wm.updateViewLayout(toolbar,it)}catch(_:Exception){}}}
+    private fun applyToolbarScale(){
+        val s=settings.toolbarScale.coerceIn(.55f,1.35f)
+        toolbar?.scaleX=s;toolbar?.scaleY=s
+        // Keep a full-size touch window; scaling both the window and its view
+        // made the visible buttons' hit area too small and offset.
+        toolbarParams?.let{it.width=dp(58f);try{wm.updateViewLayout(toolbar,it)}catch(_:Exception){}}
+    }
     private fun applyToolbarPosition(){toolbarParams?.let{it.gravity=if(settings.toolbarRight)Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.LEFT or Gravity.CENTER_VERTICAL;it.x=dp(5f);try{wm.updateViewLayout(toolbar,it)}catch(_:Exception){}}}
     private fun createNudgePad(){
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(8f),dp(7f),dp(8f),dp(7f));background=bg(0xE9161209.toInt(),0xFFFF861F.toInt(),12)}
@@ -122,7 +134,12 @@ class OverlayService:Service(),SettingsPanelView.Listener{
         // Keep the settings window compact so the table and aiming lines remain visible.
         val p=params(minOf(dp(260f),(resources.displayMetrics.widthPixels*.72f).roundToInt()),minOf((resources.displayMetrics.heightPixels*.62f).roundToInt(),dp(430f)),Gravity.CENTER,true)
         panel.scaleX=.86f;panel.scaleY=.86f
+        panel.isClickable=true
+        panel.isFocusable=true
         wm.addView(panel,p)
+        // Re-apply the toolbar layout after showing the panel so the settings
+        // control remains a reliable, single-tap target when the panel closes.
+        toolbar?.let{v->toolbarParams?.let{tp->try{wm.updateViewLayout(v,tp)}catch(_:Exception){}}}
         canvasParams?.let{it.flags=it.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;try{wm.updateViewLayout(canvas,it)}catch(_:Exception){}}
     }
     private fun remove(v:View){try{wm.removeView(v)}catch(_:Exception){}}
