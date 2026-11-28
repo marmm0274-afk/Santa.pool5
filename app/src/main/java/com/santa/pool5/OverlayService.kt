@@ -8,24 +8,28 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.os.IBinder
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlin.math.max
+import kotlin.math.min
 
 class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private var panel: View? = null
     private var guide: GuideView? = null
-    private var angle = -90f
-    private var length = 520f
+    private var dragHandle: TextView? = null
+    private var handleParams: WindowManager.LayoutParams? = null
     private var originX = 0f
     private var originY = 0f
-    private var angleStep = 1f
+    private var lineWidth = 4f
+    private var circleRadius = 10f
     private var status: TextView? = null
+    private var screenW = 0
+    private var screenH = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -46,8 +50,51 @@ class OverlayService : Service() {
 
     private fun showOverlay() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val metrics = resources.displayMetrics
+        screenW = metrics.widthPixels
+        screenH = metrics.heightPixels
+        originX = screenW * 0.5f
+        originY = screenH * 0.52f
+
         guide = GuideView()
         wm.addView(guide, overlayParams(true))
+
+        // The guide itself is not touchable, so the pool game remains usable.
+        // Only this small handle receives touch and can be dragged.
+        dragHandle = TextView(this).apply {
+            text = "⊙"
+            textSize = 34f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setShadowLayer(5f, 0f, 0f, Color.BLACK)
+            setOnTouchListener { view, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> true
+                    MotionEvent.ACTION_MOVE -> {
+                        val p = handleParams ?: return@setOnTouchListener true
+                        val rawX = event.rawX
+                        val rawY = event.rawY
+                        val bounds = tableBounds()
+                        originX = rawX.coerceIn(bounds[0], bounds[2])
+                        originY = rawY.coerceIn(bounds[1], bounds[3])
+                        p.x = (originX - dp(22)).toInt()
+                        p.y = (originY - dp(22)).toInt()
+                        wm.updateViewLayout(view, p)
+                        guide?.invalidate()
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> true
+                    else -> true
+                }
+            }
+        }
+        handleParams = overlayParams().apply {
+            width = dp(44)
+            height = dp(44)
+            x = (originX - dp(22)).toInt()
+            y = (originY - dp(22)).toInt()
+        }
+        wm.addView(dragHandle, handleParams)
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -65,95 +112,100 @@ class OverlayService : Service() {
         fun control(parent: LinearLayout, label: String, action: () -> Unit) {
             parent.addView(Button(this).apply {
                 text = label
-                textSize = 13f
-                minWidth = 42
-                setPadding(4, 0, 4, 0)
+                textSize = 12f
+                minWidth = dp(42)
+                setPadding(3, 0, 3, 0)
                 setOnClickListener { action() }
             })
         }
 
-        val aimRow = row()
-        control(aimRow, "↶") { angle -= angleStep; refresh() }
-        control(aimRow, "↷") { angle += angleStep; refresh() }
-        control(aimRow, "±1° / 5°") {
-            angleStep = if (angleStep == 1f) 5f else 1f
+        val sizeRow = row()
+        control(sizeRow, "الخط −") { lineWidth = max(1.5f, lineWidth - 1f); refresh() }
+        control(sizeRow, "الخط +") { lineWidth = min(16f, lineWidth + 1f); refresh() }
+        control(sizeRow, "الدوائر −") { circleRadius = max(3f, circleRadius - 1.5f); refresh() }
+        control(sizeRow, "الدوائر +") { circleRadius = min(28f, circleRadius + 1.5f); refresh() }
+        box.addView(sizeRow)
+
+        val actionRow = row()
+        control(actionRow, "إعادة") {
+            originX = screenW * 0.5f
+            originY = screenH * 0.52f
+            lineWidth = 4f
+            circleRadius = 10f
+            moveHandle()
             refresh()
         }
-        control(aimRow, "إعادة") {
-            angle = -90f
-            length = 520f
-            originX = 0f
-            originY = 0f
-            angleStep = 1f
-            refresh()
-        }
-        box.addView(aimRow)
-
-        val lengthRow = row()
-        control(lengthRow, "طول −") { length = (length - 50f).coerceAtLeast(100f); refresh() }
-        control(lengthRow, "طول +") { length = (length + 50f).coerceAtMost(1800f); refresh() }
-        box.addView(lengthRow)
-
-        val positionRow = row()
-        control(positionRow, "◀") { originX -= 15f; refresh() }
-        control(positionRow, "▶") { originX += 15f; refresh() }
-        control(positionRow, "▲") { originY -= 15f; refresh() }
-        control(positionRow, "▼") { originY += 15f; refresh() }
-        control(positionRow, "إغلاق") { stopSelf() }
-        box.addView(positionRow)
+        control(actionRow, "إغلاق") { stopSelf() }
+        box.addView(actionRow)
 
         panel = box
-        wm.addView(box, overlayParams().apply { x = 8; y = 80 })
+        wm.addView(box, overlayParams().apply { x = dp(8); y = dp(80) })
         refresh()
     }
 
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    // Approximate play-surface bounds; all guide geometry is clamped inside it.
+    private fun tableBounds(): FloatArray = floatArrayOf(
+        screenW * 0.20f, screenH * 0.21f,
+        screenW * 0.80f, screenH * 0.87f
+    )
+
+    private fun moveHandle() {
+        val p = handleParams ?: return
+        val h = dragHandle ?: return
+        p.x = (originX - dp(22)).toInt()
+        p.y = (originY - dp(22)).toInt()
+        try { wm.updateViewLayout(h, p) } catch (_: Exception) {}
+        guide?.invalidate()
+    }
+
     private fun refresh() {
-        status?.text = "زاوية: ${angle.toInt()}°   |   طول: ${length.toInt()}   |   الأسهم لتحريك نقطة البداية"
+        status?.text = "اسحب ⊙ لتحريك الخطوط | سمك الخط: ${lineWidth.toInt()} | حجم الدائرة: ${circleRadius.toInt()}"
         guide?.invalidate()
     }
 
     private inner class GuideView : View(this@OverlayService) {
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.YELLOW
-            strokeWidth = 5f
+            color = 0xCCFFFFFF.toInt()
             strokeCap = Paint.Cap.ROUND
         }
-        private val cueBall = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.RED
-            style = Paint.Style.FILL
+        private val pocket = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFD54F.toInt()
+            style = Paint.Style.STROKE
         }
-        private val endpoint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val center = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.CYAN
             style = Paint.Style.STROKE
-            strokeWidth = 3f
-        }
-        private val centerMark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            strokeWidth = 2f
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val sx = width * 0.5f + originX
-            val sy = height * 0.68f + originY
-            val radians = Math.toRadians(angle.toDouble())
-            val dx = cos(radians).toFloat()
-            val dy = sin(radians).toFloat()
-            val ex = sx + dx * length
-            val ey = sy + dy * length
+            val b = tableBounds()
+            val left = b[0]; val top = b[1]; val right = b[2]; val bottom = b[3]
+            val midX = (left + right) / 2f
+            val points = arrayOf(
+                left to top, midX to top, right to top,
+                left to bottom, midX to bottom, right to bottom
+            )
+            line.strokeWidth = lineWidth
+            pocket.strokeWidth = max(2f, lineWidth * 0.65f)
+            center.strokeWidth = max(2f, lineWidth * 0.7f)
 
-            canvas.drawLine(sx, sy, ex, ey, line)
-            canvas.drawCircle(sx, sy, 12f, cueBall)
-            canvas.drawCircle(ex, ey, 10f, endpoint)
-            canvas.drawLine(sx - 18f, sy, sx + 18f, sy, centerMark)
-            canvas.drawLine(sx, sy - 18f, sx, sy + 18f, centerMark)
+            points.forEach { (x, y) ->
+                canvas.drawLine(originX, originY, x, y, line)
+                canvas.drawCircle(x, y, circleRadius, pocket)
+            }
+            canvas.drawCircle(originX, originY, circleRadius + 4f, center)
         }
     }
 
     override fun onDestroy() {
         panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        dragHandle?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         guide?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         panel = null
+        dragHandle = null
         guide = null
         super.onDestroy()
     }
