@@ -70,107 +70,89 @@ class OverlayService : Service() {
         wm.addView(guide, overlayParams(true))
         createHandles()
 
-        val outer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = bg(0xE9161209.toInt(), 0xFFFF861F.toInt(), 18)
-            setPadding(dp(8), dp(7), dp(8), dp(8))
+        fun makeButton(text: String, height: Int = 42): TextView = TextView(this).apply {
+            this.text = text; textSize = 15f; gravity = Gravity.CENTER
+            setTextColor(0xFFFFD18A.toInt())
+            background = bg(0xE91A140D.toInt(), 0xFFFF861F.toInt(), 9)
+            isClickable = true; isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(height)).apply { bottomMargin = dp(5) }
         }
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-        val close = TextView(this).apply {
-            text = "×"; textSize = 25f; gravity = Gravity.CENTER
-            setTextColor(0xFFFFB33B.toInt()); background = bg(0xFF21180D.toInt())
+        val side = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(5), dp(7), dp(5), dp(7))
+            background = bg(0xE9161209.toInt(), 0xFFFF861F.toInt(), 13)
         }
-        header.addView(close, LinearLayout.LayoutParams(dp(42), dp(42)))
-        close.setOnClickListener { stopSelf() }
         val title = TextView(this).apply {
-            text = "إعدادات الخطوط"; textSize = 20f; gravity = Gravity.CENTER
+            text = "SANTA"; textSize = 11f; gravity = Gravity.CENTER
+            setTextColor(0xFFFFB33B.toInt())
+        }
+        side.addView(title, LinearLayout.LayoutParams(dp(54), dp(25)))
+        listOf("A", "B", "C", "D", "E", "F").forEach { letter ->
+            val b = makeButton(letter, 39)
+            side.addView(b)
+            b.setOnClickListener { /* وظائف الحروف ستحدد لاحقاً */ }
+        }
+        val settings = makeButton("⚙", 42); side.addView(settings)
+        val hide = makeButton("إخفاء", 38); side.addView(hide)
+        panel = side
+        val sideParams = overlayParams().apply {
+            width = dp(66); height = WindowManager.LayoutParams.WRAP_CONTENT
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END; x = dp(7)
+        }
+        wm.addView(side, sideParams)
+        hide.setOnClickListener { hideSideMenu() }
+        settings.setOnClickListener { showSettingsDialog() }
+        updateHandleModes()
+    }
+
+    private fun hideSideMenu() {
+        panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        panel = null
+        if (reopenButton == null) {
+            reopenButton = Button(this).apply {
+                text = "☰"; textSize = 18f; setTextColor(0xFFFFD18A.toInt())
+                background = bg(0xE9161209.toInt(), 0xFFFF861F.toInt(), 24)
+            }
+            val p = overlayParams().apply {
+                width = dp(48); height = dp(48)
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END; x = dp(8)
+            }
+            wm.addView(reopenButton, p)
+            reopenButton?.setOnClickListener {
+                try { reopenButton?.let { v -> wm.removeView(v) } } catch (_: Exception) {}
+                reopenButton = null
+                showOverlay()
+            }
+        }
+    }
+
+    private fun showSettingsDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = bg(0xF21A140D.toInt(), 0xFFFF861F.toInt(), 16)
+        }
+        val heading = TextView(this).apply {
+            text = "الإعدادات"; textSize = 17f; gravity = Gravity.CENTER
             setTextColor(0xFFFFC65C.toInt())
         }
-        header.addView(title, LinearLayout.LayoutParams(0, dp(44), 1f))
-        outer.addView(header)
-
-        val scroll = ScrollView(this).apply { isFillViewport = false; overScrollMode = View.OVER_SCROLL_NEVER }
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(content)
-        outer.addView(scroll, LinearLayout.LayoutParams( dp(360), 0, 1f))
-
-        section(content, "التحميل")
-        hint(content, "بروفايل الأبعاد والألوان والأحجام وبقية الإعدادات")
-        for (i in 1..5) {
-            val row = rowBase()
-            val action = orangeButton("تحميل")
-            row.addView(action, LinearLayout.LayoutParams(dp(76), dp(42)))
-            val label = label("بروفايل $i", 16f)
-            row.addView(label, LinearLayout.LayoutParams(0, dp(42), 1f))
-            content.addView(row, rowParams())
-            action.setOnClickListener { refreshGuide() }
+        box.addView(heading, LinearLayout.LayoutParams(-1, dp(42)))
+        val desc = TextView(this).apply {
+            text = "التحكم في الخطوط والدوائر"; textSize = 13f; gravity = Gravity.CENTER
+            setTextColor(0xFFE8DDC8.toInt())
         }
-
-        section(content, "الخطوط والدوائر")
-        settingRow(content, "الخطوط الثلاثة") { value ->
-            lineWidth = value.toFloat()
-            refreshGuide()
+        box.addView(desc, LinearLayout.LayoutParams(-1, dp(34)))
+        val close = TextView(this).apply {
+            text = "إغلاق"; textSize = 14f; gravity = Gravity.CENTER
+            setTextColor(Color.BLACK); background = bg(0xFFFF861F.toInt(), 0xFFFFB34B.toInt(), 9)
         }
-        settingRow(content, "حجم الدوائر") { value ->
-            circleRadius = value.toFloat()
-            refreshGuide()
+        box.addView(close, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(7) })
+        val p = overlayParams().apply {
+            width = min(dp(270), (screenW * .72f).toInt())
+            height = WindowManager.LayoutParams.WRAP_CONTENT; gravity = Gravity.CENTER
         }
-        colorRow(content, "الخطآن الخارجيان", 0)
-        colorRow(content, "الخط الأوسط", 1)
-        colorRow(content, "حدود المستطيل", 2)
-        colorRow(content, "الدوائر", 3)
-
-        section(content, "السلوك والمظهر")
-        val checkRow = rowBase()
-        val check = CheckBox(this).apply {
-            text = "الأزرار في يمين الشاشة"; textSize = 15f
-            setTextColor(0xFFEADFC8.toInt()); buttonTintList = android.content.res.ColorStateList.valueOf(0xFFFF861F.toInt())
-            isChecked = rightButtons
-        }
-        check.setOnCheckedChangeListener { _, checked -> rightButtons = checked }
-        checkRow.addView(check)
-        content.addView(checkRow, rowParams())
-
-        val sizeBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = bg(0xB91A170D.toInt(), 0xFF513316.toInt())
-            setPadding(dp(8), dp(7), dp(8), dp(7))
-        }
-        val sizeHead = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val plus = outlineButton("+")
-        val minus = outlineButton("−")
-        val number = label(buttonSize.toString(), 16f)
-        sizeHead.addView(plus, LinearLayout.LayoutParams(dp(42), dp(42)))
-        sizeHead.addView(number, LinearLayout.LayoutParams(0, dp(42), 1f))
-        sizeHead.addView(minus, LinearLayout.LayoutParams(dp(42), dp(42)))
-        sizeBox.addView(sizeHead)
-        val seek = SeekBar(this).apply { max = 200; progress = buttonSize - 20; progressTintList = android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt()); thumbTintList = android.content.res.ColorStateList.valueOf(0xFF536A9F.toInt()) }
-        sizeBox.addView(seek)
-        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar?, p: Int, user: Boolean) { buttonSize = p + 20; number.text = buttonSize.toString() }
-            override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) {}
-        })
-        plus.setOnClickListener { seek.progress = min(200, seek.progress + 1) }
-        minus.setOnClickListener { seek.progress = max(0, seek.progress - 1) }
-        content.addView(sizeBox, rowParams())
-
-        val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; }
-        val reset = orangeButton("إعادة الضبط")
-        val clear = outlineButton("مسح الرسومات")
-        footer.addView(reset, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(5) })
-        footer.addView(clear, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(5) })
-        outer.addView(footer)
-        reset.setOnClickListener { lineWidth = 4f; circleRadius = 10f; buttonSize = 114; resetTable(); refreshGuide(); showOverlayRefreshStatus() }
-        clear.setOnClickListener { resetTable(); refreshGuide() }
-
-        panel = outer
-        val params = overlayParams().apply {
-            width = min(dp(390), (screenW * .78f).toInt())
-            height = (screenH * .86f).toInt()
-            gravity = Gravity.CENTER
-        }
-        wm.addView(outer, params)
-        updateHandleModes()
+        wm.addView(box, p)
+        close.setOnClickListener { try { wm.removeView(box) } catch (_: Exception) {} }
     }
 
     private fun showOverlayRefreshStatus() { /* menu values are recreated on next open */ }
